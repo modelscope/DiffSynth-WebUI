@@ -157,7 +157,11 @@ export default function DatasetDetailPage() {
     setUploadError("");
     try {
       const result = await api.uploadFiles(name, pendingFiles);
-      setMsg(`Uploaded ${result.saved?.length ?? 0} files`);
+      if (!result.saved.length) {
+        setUploadError("No files imported. Put primary media at the archive root.");
+        return;
+      }
+      setMsg(`Uploaded ${result.saved.length} files`);
       setPendingFiles([]);
       setUploadOpen(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -485,10 +489,10 @@ export default function DatasetDetailPage() {
             <Card padded={false}>
               <MetadataTable
                 items={detail.metadata}
-                disabled={generatedDrafts}
-                onSave={async (items) => {
+                disabled={generatedDrafts || !!batchResult?.running}
+                onSave={async (items, message) => {
                   await api.saveMetadata(name, items);
-                  setMsg("Saved all metadata.jsonl records");
+                  setMsg(message);
                   await reload();
                 }}
               />
@@ -529,7 +533,7 @@ export default function DatasetDetailPage() {
             {pendingFiles.length === 0 ? (
               <div className="text-center">
                 <div className="text-sm font-medium text-slate-200">Click to select or drag files here</div>
-                <div className="mt-1 text-xs text-slate-400">Images / Videos / Audio / ZIP / TAR / TGZ</div>
+                <div className="mt-1 text-xs text-slate-400">Images / Videos / Audio / TXT / ZIP / TAR / TGZ</div>
               </div>
             ) : (
               <div>
@@ -549,7 +553,7 @@ export default function DatasetDetailPage() {
             ref={fileRef}
             type="file"
             multiple
-            accept="image/*,video/*,audio/*,.zip,.tar,.tgz,.tar.gz,application/zip,application/x-tar,application/gzip"
+            accept="image/*,video/*,audio/*,.txt,.zip,.tar,.tgz,.tar.gz,application/zip,application/x-tar,application/gzip"
             className="hidden"
             onChange={(event) => chooseFiles(event.target.files)}
           />
@@ -736,9 +740,10 @@ function ItemEditor({
   onGeneratePrompt: (modelId: string, instruction: string, currentPrompt: string) => Promise<string>;
 }) {
   const mediaPath = getMediaPath(item);
+  const mediaKeys = ["image", "video", "audio"];
   const [text, setText] = useState(String(item.prompt || ""));
   const [fields, setFields] = useState(() => Object.entries(item)
-    .filter(([key]) => !["image", "video", "audio", "prompt"].includes(key))
+    .filter(([key]) => key !== "prompt" && !mediaKeys.includes(key))
     .map(([key, value]) => ({ key, type: inferFieldType(value), value })));
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState("");
@@ -746,7 +751,7 @@ function ItemEditor({
   const [activeTab, setActiveTab] = useState<"prompt" | "metadata">("prompt");
   const initialized = useRef(false);
   const onSaveRef = useRef(onSave);
-  const mediaFieldsRef = useRef(Object.fromEntries(Object.entries(item).filter(([key]) => ["image", "video", "audio"].includes(key))));
+  const mediaFieldsRef = useRef(Object.fromEntries(Object.entries(item).filter(([key]) => mediaKeys.includes(key))));
   const image = isImagePath(mediaPath);
   const video = isVideoPath(mediaPath);
   const audio = isAudioPath(mediaPath);
@@ -762,7 +767,7 @@ function ItemEditor({
   useEffect(() => {
     if (!initialized.current) { initialized.current = true; return; }
     const keys = fields.map((field) => field.key.trim());
-    if (keys.some((key) => !key) || new Set(keys).size !== keys.length) return;
+    if (keys.some((key) => !key || key === "prompt" || mediaKeys.includes(key)) || new Set(keys).size !== keys.length) return;
     setSaveState("saving");
     const timer = window.setTimeout(async () => {
       const extras = Object.fromEntries(fields.map((field) => [field.key.trim(), field.value]));
@@ -1018,12 +1023,28 @@ function MetadataTable({
 }: {
   items: any[];
   disabled: boolean;
-  onSave: (items: any[]) => void;
+  onSave: (items: any[], message: string) => Promise<void>;
 }) {
-  const [text, setText] = useState(items.map((item) => JSON.stringify(item)).join("\n"));
+  const savedText = useMemo(() => items.map((item) => JSON.stringify(item)).join("\n"), [items]);
+  const [text, setText] = useState(savedText);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const videos = items.filter((item) => typeof item.video === "string" && isVideoPath(item.video));
+  const missingAudio = new Set(videos.filter((item) => !("input_audio" in item)));
   useEffect(() => {
-    setText(items.map((item) => JSON.stringify(item)).join("\n"));
-  }, [items]);
+    setText(savedText);
+  }, [savedText]);
+  async function save(nextItems: any[], message: string) {
+    setSaving(true);
+    setSaveError("");
+    try {
+      await onSave(nextItems, message);
+    } catch (error: any) {
+      setSaveError(error.message);
+    } finally {
+      setSaving(false);
+    }
+  }
   function saveAll() {
     let parsed: any[];
     try {
@@ -1032,23 +1053,43 @@ function MetadataTable({
       alert("Metadata is not valid JSON: " + error.message);
       return;
     }
-    if (confirm(`Save all ${parsed.length} metadata records?`)) onSave(parsed);
+    if (confirm(`Save all ${parsed.length} metadata records?`)) {
+      void save(parsed, "Saved all metadata.jsonl records");
+    }
+  }
+  function fillVideoAudio() {
+    const updated = items.map((item) => missingAudio.has(item) ? { ...item, input_audio: item.video } : item);
+    void save(updated, `Added input_audio to ${missingAudio.size} video samples`);
   }
   return (
     <div>
-      <div className="flex items-center justify-between gap-3 border-b border-slate-800 bg-slate-950/30 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-950/30 px-4 py-3">
         <div className="text-sm font-semibold text-slate-100">metadata.jsonl</div>
-        <Button variant="outline" size="sm" disabled={disabled} onClick={saveAll}>
-          Save All metadata.jsonl
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {videos.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={disabled || saving || text !== savedText || missingAudio.size === 0}
+              title={text !== savedText ? "Save metadata edits before filling input_audio." : "Link each video file as input_audio. The file must contain an audio track."}
+              onClick={fillVideoAudio}
+            >
+              Use Video Audio ({missingAudio.size})
+            </Button>
+          )}
+          <Button variant="outline" size="sm" disabled={disabled || saving} onClick={saveAll}>
+            Save All metadata.jsonl
+          </Button>
+        </div>
       </div>
       <div className="p-3 sm:p-4">
         <textarea
           className="h-32 w-full resize-none overflow-y-auto mono text-xs"
           value={text}
-          disabled={disabled}
+          disabled={disabled || saving}
           onChange={(event) => setText(event.target.value)}
         />
+        {saveError && <div className="mt-2 text-xs text-red-400">{saveError}</div>}
       </div>
     </div>
   );

@@ -4,16 +4,17 @@ import json
 import re
 import shutil
 import tarfile
+import tempfile
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterable, List
 
 from . import config
 
 METADATA_FILENAME = "metadata.jsonl"
 INFO_FILENAME = "_dataset_info.json"
-EDIT_INPUTS_DIR = "_edit_inputs"
 FIELDS_DIR = "_fields"
 
 DATASET_KINDS = ["image", "video", "audio"]
@@ -57,7 +58,7 @@ def _write_info(dir_: Path, info: Dict[str, Any]) -> None:
 
 def list_datasets(*, page: int | None = None, page_size: int = 20) -> List[DatasetInfo] | tuple[List[DatasetInfo], int]:
     config.ensure_dirs()
-    directories = [p for p in sorted(config.DATASETS_ROOT.iterdir()) if p.is_dir()]
+    directories = [p for p in sorted(config.DATASETS_ROOT.iterdir()) if p.is_dir() and not p.name.startswith(".import-")]
     total = len(directories)
     if page is not None:
         start = (page - 1) * page_size
@@ -116,9 +117,7 @@ def image_path(name: str, media_path: str) -> Path:
 
 def media_path_path(name: str, media_path: str) -> Path:
     dataset_dir = dataset_path(name).resolve()
-    relative = Path(str(media_path).replace("\\", "/"))
-    if relative.is_absolute() or ".." in relative.parts or not relative.parts:
-        raise ValueError(f"Invalid image path: {media_path!r}")
+    relative = relative_media_path(media_path)
     path = (dataset_dir / relative).resolve()
     try:
         path.relative_to(dataset_dir)
@@ -129,115 +128,29 @@ def media_path_path(name: str, media_path: str) -> Path:
     return path
 
 
-def _relative_media_path(value: str) -> Path:
+def relative_media_path(value: str) -> Path:
     relative = Path(str(value).replace("\\", "/"))
-    if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+    if not relative.parts or relative.anchor or ".." in relative.parts or re.match(r"^[A-Za-z]:", str(relative)) or "\x00" in value:
         raise ValueError(f"Invalid media path: {value!r}")
     return relative
 
 
-def _edit_input_dir(name: str, media_path: str) -> Path:
-    d = dataset_path(name).resolve()
-    relative = _relative_media_path(media_path)
-    duplicate_names = [
-        path for path in list_media(name)
-        if Path(path).name == relative.name and path != relative.as_posix()
-    ]
-    if duplicate_names:
-        raise ValueError(f"Multiple primary media files share this name; cannot determine the edit-image directory: {relative.name}")
-    return d / EDIT_INPUTS_DIR / relative.stem
-
-
-def add_edit_inputs(name: str, media_path: str, files: List[Path]) -> List[str]:
-    media_path_path(name, media_path)
-    target_dir = _edit_input_dir(name, media_path)
-    existing_names = {path.name for path in target_dir.iterdir()} if target_dir.is_dir() else set()
-    incoming_names = [Path(path).name for path in files]
-    if len(set(incoming_names)) != len(incoming_names):
-        raise ValueError("Duplicate edit-image filenames in the same upload")
-    conflicts = sorted(set(incoming_names) & existing_names)
-    if conflicts:
-        raise FileExistsError(f"Edit images already exist: {', '.join(conflicts)}")
-    for path in files:
-        if not _is_media(Path(path)):
-            raise ValueError(f"Related file must be supported media: {Path(path).name}")
-
-    target_dir.mkdir(parents=True, exist_ok=True)
-    saved: List[str] = []
-    for src in files:
-        target = target_dir / Path(src).name
-        shutil.copyfile(src, target)
-        saved.append(target.relative_to(dataset_path(name)).as_posix())
-
-    items = read_metadata(name)
-    item = next(
-        (
-            entry for entry in items
-            if any(entry.get(field) == media_path for field in ("image", "video", "audio"))
-        ),
-        None,
-    )
-    if item is None:
-        item = {_media_field(media_path): media_path, "prompt": ""}
-        items.append(item)
-    current = item.get("edit_image") or []
-    if isinstance(current, str):
-        current = [current]
-    item["edit_image"] = [*current, *saved]
-    write_metadata(name, items)
-    return saved
-
-
-def delete_edit_inputs(name: str, media_path: str, file_names: List[str]) -> List[str]:
-    media_path_path(name, media_path)
-    target_dir = _edit_input_dir(name, media_path).resolve()
-    items = read_metadata(name)
-    item = next(
-        (
-            entry for entry in items
-            if any(entry.get(field) == media_path for field in ("image", "video", "audio"))
-        ),
-        None,
-    )
-    if item is None:
-        return []
-    current = item.get("edit_image") or []
-    if isinstance(current, str):
-        current = [current]
-    selected = set(file_names)
-    deleted: List[str] = []
-    for value in current:
-        if value not in selected:
-            continue
-        path = (dataset_path(name) / _relative_media_path(str(value))).resolve()
-        try:
-            path.relative_to(target_dir)
-        except ValueError as exc:
-            raise ValueError(f"Edit image does not belong to the current primary media: {value}") from exc
-        if path.is_file():
-            path.unlink()
-            deleted.append(str(value))
-    remaining = [value for value in current if value not in selected]
-    if remaining:
-        item["edit_image"] = remaining
-    else:
-        item.pop("edit_image", None)
-    write_metadata(name, items)
-    if target_dir.is_dir():
-        try:
-            target_dir.rmdir()
-        except OSError:
-            pass
-    return deleted
+def _primary_media_path(value: str) -> Path:
+    relative = relative_media_path(value)
+    if not _is_media(relative) or FIELDS_DIR in relative.parts:
+        raise ValueError(f"Not a primary media file: {value!r}")
+    return relative
 
 
 def add_field_media(name: str, media_path: str, field: str, files: List[Path]) -> List[str]:
+    primary = _primary_media_path(media_path)
+    media_path = primary.as_posix()
     media_path_path(name, media_path)
     field = _validate_field_key(field)
     if any(not _is_media(path) for path in files):
         raise ValueError("Related files must be supported media")
     items = read_metadata(name)
-    item = next((it for it in items if any(it.get(k) == media_path for k in ("image", "video", "audio"))), None)
+    item = next((it for it in items if _primary_media(it) == media_path), None)
     if item is None:
         item = {_media_field(media_path): media_path, "prompt": ""}
         items.append(item)
@@ -248,11 +161,9 @@ def add_field_media(name: str, media_path: str, field: str, files: List[Path]) -
         return "image" if suffix in config.IMAGE_EXTS else "video" if suffix in config.VIDEO_EXTS else "audio"
     if len({media_kind(value) for value in [*current_values, *files]}) > 1:
         raise ValueError("A file field cannot mix images, videos, and audio")
-    target_dir = dataset_path(name) / "_fields" / Path(media_path).stem / field
-    existing_names = {path.name for path in target_dir.iterdir()} if target_dir.is_dir() else set()
-    conflicts = sorted(existing_names & {path.name for path in files})
-    if conflicts:
-        raise FileExistsError(f"Field files already exist: {', '.join(conflicts)}")
+    directory = dataset_path(name)
+    target_dir = directory / FIELDS_DIR / primary.stem / field
+    _validate_archive_targets([(target_dir / path.name).relative_to(directory) for path in files], directory)
     target_dir.mkdir(parents=True, exist_ok=True)
     saved = []
     for src in files:
@@ -266,39 +177,37 @@ def add_field_media(name: str, media_path: str, field: str, files: List[Path]) -
 
 
 def delete_field_media(name: str, media_path: str, field: str, files: List[str]) -> List[str]:
+    primary = _primary_media_path(media_path)
+    media_path = primary.as_posix()
     media_path_path(name, media_path)
     field = _validate_field_key(field)
-    field_dir = dataset_path(name) / FIELDS_DIR / Path(media_path).stem / field
     items = read_metadata(name)
-    item = next((it for it in items if any(it.get(k) == media_path for k in ("image", "video", "audio"))), None)
-    if not item:
+    item = next((it for it in items if _primary_media(it) == media_path), None)
+    if item is None:
         return []
     value = item.get(field)
     values = value if isinstance(value, list) else [value] if value else []
-    deleted = []
+    directory = dataset_path(name).resolve()
+    field_dir = directory / FIELDS_DIR / primary.stem / field
+    targets = []
     for value in values:
         if value not in files:
             continue
-        path = (dataset_path(name) / _relative_media_path(str(value))).resolve()
-        allowed_dirs = [(dataset_path(name) / "_fields" / Path(media_path).stem / field).resolve()]
-        if field == "edit_image":
-            allowed_dirs.append(_edit_input_dir(name, media_path).resolve())
-        if not any(path == directory or directory in path.parents for directory in allowed_dirs):
-            raise ValueError("Field media does not belong to this metadata field")
+        path = (directory / relative_media_path(value)).resolve()
+        if not path.is_relative_to(field_dir):
+            raise ValueError(f"Field media does not belong to this metadata field: {value!r}")
+        targets.append((value, path))
+
+    deleted = []
+    for value, path in targets:
         if path.is_file():
             path.unlink()
-            deleted.append(str(value))
+            deleted.append(value)
     remaining = [value for value in values if value not in files]
     if remaining:
-        item[field] = remaining if isinstance(item.get(field), list) else remaining[0]
+        item[field] = remaining[0] if len(remaining) == 1 else remaining
     else:
         item.pop(field, None)
-        if field_dir.is_dir():
-            shutil.rmtree(field_dir)
-            try:
-                field_dir.parent.rmdir()
-            except OSError:
-                pass
     write_metadata(name, items)
     return deleted
 
@@ -322,21 +231,21 @@ def read_metadata(name: str) -> List[Dict[str, Any]]:
             continue
         if not isinstance(item, dict):
             continue
-        media_path = next(
-            (item.get(field) for field in ("image", "video", "audio") if item.get(field)),
-            None,
-        )
-        if media_path and _is_archive_junk(Path(str(media_path))):
+        media_path = _primary_media(item)
+        if media_path and _is_archive_junk(Path(media_path)):
             continue
         items.append(item)
     return items
 
 
 def write_metadata(name: str, items: List[Dict[str, Any]]) -> None:
-    p = _dataset_dir(name) / METADATA_FILENAME
-    with p.open("w", encoding="utf-8") as f:
-        for item in items:
-            f.write(json.dumps(item, ensure_ascii=False) + "\n")
+    path = _dataset_dir(name) / METADATA_FILENAME
+    with tempfile.TemporaryDirectory(dir=path.parent) as tempdir:
+        target = Path(tempdir) / path.name
+        with target.open("w", encoding="utf-8") as f:
+            for item in items:
+                f.write(json.dumps(item, ensure_ascii=False) + "\n")
+        target.replace(path)
 
 
 def upsert_item(name: str, media_path: str, prompt: str, **extras: Any) -> None:
@@ -363,49 +272,46 @@ def remove_item(name: str, media_path: str) -> None:
     write_metadata(name, items)
 
 
+def _primary_media(item: Dict[str, Any]) -> str | None:
+    for field in ("image", "video", "audio"):
+        values = item.get(field)
+        for value in values if isinstance(values, list) else [values]:
+            if isinstance(value, str):
+                path = Path(value.replace("\\", "/"))
+                if _is_media(path) and FIELDS_DIR not in path.parts:
+                    return path.as_posix()
+    return None
+
+
 def delete_media(name: str, file_names: List[str]) -> List[str]:
     d = dataset_path(name).resolve()
     targets: List[tuple[str, Path]] = []
     for file_name in dict.fromkeys(file_names):
-        relative = Path(str(file_name).replace("\\", "/"))
-        if relative.is_absolute() or ".." in relative.parts or not relative.parts:
-            raise ValueError(f"Invalid media path: {file_name!r}")
+        relative = _primary_media_path(file_name)
         target = (d / relative).resolve()
-        try:
-            target.relative_to(d)
-        except ValueError as exc:
-            raise ValueError(f"Media path is outside the dataset directory: {file_name!r}") from exc
+        if not target.is_relative_to(d):
+            raise ValueError(f"Media path is outside the dataset directory: {file_name!r}")
         if target.exists() and (not target.is_file() or not _is_media(target)):
             raise ValueError(f"Not a deletable media file: {file_name!r}")
         targets.append((relative.as_posix(), target))
 
+    items = read_metadata(name)
+    primary_paths = {_primary_media(item) for item in items}
     selected = {file_name for file_name, _ in targets}
-    items = [
-        item for item in read_metadata(name)
-        if all(item.get(field) not in selected for field in ("image", "video", "audio"))
-    ]
     deleted: List[str] = []
     for file_name, target in targets:
         if target.is_file():
             target.unlink()
             deleted.append(file_name)
+        elif file_name not in primary_paths:
+            continue
         caption = target.with_suffix(".txt")
         if caption.is_file():
             caption.unlink()
-        edit_input_dir = _edit_input_dir(name, file_name)
-        if edit_input_dir.is_dir():
-            shutil.rmtree(edit_input_dir)
         fields_dir = d / FIELDS_DIR / Path(file_name).stem
-        if fields_dir.is_dir():
+        if fields_dir.is_dir() and fields_dir.resolve().is_relative_to(d):
             shutil.rmtree(fields_dir)
-        parent = target.parent
-        while parent != d:
-            try:
-                parent.rmdir()
-            except OSError:
-                break
-            parent = parent.parent
-    write_metadata(name, items)
+    write_metadata(name, [item for item in items if _primary_media(item) not in selected])
     return deleted
 
 
@@ -427,10 +333,10 @@ def _media_field(file_name: str) -> str:
 
 
 def _safe_relative_path(name: str) -> Path:
-    raw = Path(name.replace("\\", "/"))
-    if raw.is_absolute() or ".." in raw.parts or not raw.parts or "\x00" in name:
-        raise ValueError(f"Archive contains an invalid path: {name!r}")
-    return raw
+    try:
+        return relative_media_path(name)
+    except ValueError as exc:
+        raise ValueError(f"Archive contains an invalid path: {name!r}") from exc
 
 
 def _is_archive_junk(path: Path) -> bool:
@@ -443,15 +349,6 @@ def _is_archive_junk(path: Path) -> bool:
     )
 
 
-def _strip_common_archive_root(paths: List[Path]) -> List[Path]:
-    if not paths or any(len(path.parts) < 2 for path in paths):
-        return paths
-    roots = {path.parts[0] for path in paths}
-    if len(roots) != 1:
-        return paths
-    return [Path(*path.parts[1:]) for path in paths]
-
-
 def _copy_archive_member(stream, target: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("wb") as out:
@@ -461,36 +358,68 @@ def _copy_archive_member(stream, target: Path) -> None:
 def _validate_archive_targets(paths: List[Path], target_dir: Path) -> None:
     # Validate the whole archive before writing any member to avoid partial imports.
     seen: set[Path] = set()
-    duplicates: List[str] = []
+    resolved_root = target_dir.resolve()
     for path in paths:
         if path in seen:
-            duplicates.append(path.as_posix())
+            raise ValueError(f"Archive contains duplicate paths: {path}")
         seen.add(path)
-    if duplicates:
-        raise ValueError(f"Archive contains duplicate paths: {', '.join(sorted(set(duplicates)))}")
-    conflicts = sorted(path.as_posix() for path in paths if (target_dir / path).exists())
-    if conflicts:
-        raise FileExistsError(f"Archive files already exist: {', '.join(conflicts)}")
+        target = target_dir / path
+        if resolved_root not in target.resolve().parents:
+            raise ValueError(f"Destination is outside the dataset: {path}")
+        if target.exists():
+            raise FileExistsError(f"File already exists: {path}")
 
 
-def _read_archive_metadata(stream) -> List[Dict[str, Any]]:
-    items: List[Dict[str, Any]] = []
-    for raw_line in stream.read().decode("utf-8-sig", errors="replace").splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        try:
-            item = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(item, dict):
-            items.append(item)
-    return items
+def _index_primary_stems(
+    incoming: Iterable[Path], existing: Iterable[Path] = (),
+) -> dict[str, Path]:
+    by_stem = {path.stem: path for path in existing}
+    for path in incoming:
+        if other := by_stem.get(path.stem):
+            raise ValueError(
+                f"Primary media {other.as_posix()!r} and {path.as_posix()!r} share the same "
+                f"filename stem {path.stem!r}. Rename one of the files."
+            )
+        by_stem[path.stem] = path
+    return by_stem
 
 
-def _extract_zip(src: Path, target_dir: Path) -> tuple[List[Path], List[Dict[str, Any]]]:
-    extracted: List[Path] = []
-    metadata_items: List[Dict[str, Any]] = []
+def _extract_archive_entries(entries, open_member, target_dir: Path):
+    samples = {
+        path: {_media_field(path.name): path.name, "prompt": ""}
+        for _, path in entries if len(path.parts) == 1 and _is_media(path)
+    }
+    owners_by_stem = _index_primary_stems(samples)
+    captions = {path.with_suffix(".txt") for path in samples}
+    fields: dict[tuple[Path, str], list[str]] = {}
+    selected = []
+    for member, path in entries:
+        if path not in samples and path not in captions:
+            if len(path.parts) != 4 or path.parts[0] != FIELDS_DIR or not _is_media(path):
+                continue
+            stem, field = path.parts[1:3]
+            owner = owners_by_stem.get(stem)
+            if owner is None or path.parent.suffix:
+                continue
+            try:
+                field = _validate_field_key(field)
+            except ValueError:
+                continue
+            fields.setdefault((owner, field), []).append(path.as_posix())
+        selected.append((member, path))
+
+    paths = [path for _, path in selected]
+    _validate_archive_targets(paths, target_dir)
+    for member, path in selected:
+        with open_member(member) as stream:
+            _copy_archive_member(stream, target_dir / path)
+
+    for (owner, field), values in fields.items():
+        samples[owner][field] = values[0] if len(values) == 1 else sorted(values)
+    return paths, list(samples.values())
+
+
+def _extract_zip(src: Path, target_dir: Path):
     with zipfile.ZipFile(src) as archive:
         entries = []
         for info in archive.infolist():
@@ -499,27 +428,13 @@ def _extract_zip(src: Path, target_dir: Path) -> tuple[List[Path], List[Dict[str
             if (info.external_attr >> 16) & 0o170000 == 0o120000:
                 raise ValueError(f"Archive contains an unsupported link: {info.filename!r}")
             relative = _safe_relative_path(info.filename)
-            if _is_archive_junk(relative) or relative.name == INFO_FILENAME:
+            if _is_archive_junk(relative):
                 continue
             entries.append((info, relative))
-        normalized = _strip_common_archive_root([relative for _, relative in entries])
-        _validate_archive_targets(
-            [path for path in normalized if path.name != METADATA_FILENAME],
-            target_dir,
-        )
-        for (info, _), relative in zip(entries, normalized):
-            with archive.open(info) as member:
-                if relative.name == METADATA_FILENAME:
-                    metadata_items.extend(_read_archive_metadata(member))
-                    continue
-                _copy_archive_member(member, target_dir / relative)
-            extracted.append(relative)
-    return extracted, metadata_items
+        return _extract_archive_entries(entries, archive.open, target_dir)
 
 
-def _extract_tar(src: Path, target_dir: Path) -> tuple[List[Path], List[Dict[str, Any]]]:
-    extracted: List[Path] = []
-    metadata_items: List[Dict[str, Any]] = []
+def _extract_tar(src: Path, target_dir: Path):
     with tarfile.open(src) as archive:
         entries = []
         for member in archive.getmembers():
@@ -528,126 +443,85 @@ def _extract_tar(src: Path, target_dir: Path) -> tuple[List[Path], List[Dict[str
             if not member.isfile():
                 raise ValueError(f"Archive contains an unsupported special file: {member.name!r}")
             relative = _safe_relative_path(member.name)
-            if _is_archive_junk(relative) or relative.name == INFO_FILENAME:
+            if _is_archive_junk(relative):
                 continue
             entries.append((member, relative))
-        normalized = _strip_common_archive_root([relative for _, relative in entries])
-        _validate_archive_targets(
-            [path for path in normalized if path.name != METADATA_FILENAME],
-            target_dir,
-        )
-        for (member, _), relative in zip(entries, normalized):
-            source = archive.extractfile(member)
-            if source is None:
-                continue
-            with source:
-                if relative.name == METADATA_FILENAME:
-                    metadata_items.extend(_read_archive_metadata(source))
-                    continue
-                _copy_archive_member(source, target_dir / relative)
-            extracted.append(relative)
-    return extracted, metadata_items
+        return _extract_archive_entries(entries, archive.extractfile, target_dir)
 
-
-def _merge_archive_metadata(name: str, imported: List[Dict[str, Any]]) -> None:
-    if not imported:
-        return
-    items = read_metadata(name)
-    existing_paths = {
-        str(item.get(field)).replace("\\", "/").removeprefix("./")
-        for item in items
-        for field in ("image", "video", "audio")
-        if item.get(field)
-    }
-    changed = False
-    # Metadata is merged by media path; existing records remain authoritative.
-    for item in imported:
-        media_path = next(
-            (item.get(field) for field in ("image", "video", "audio") if item.get(field)),
-            None,
-        )
-        if not media_path:
-            continue
-        normalized = str(media_path).replace("\\", "/").removeprefix("./")
-        if normalized in existing_paths:
-            continue
-        imported_item = dict(item)
-        field = _media_field(normalized)
-        for media_field in ("image", "video", "audio"):
-            imported_item.pop(media_field, None)
-        imported_item[field] = normalized
-        items.append(imported_item)
-        existing_paths.add(normalized)
-        changed = True
-    if changed:
-        write_metadata(name, items)
-
-
-def _sync_media_metadata(name: str, media_paths: List[Path]) -> None:
-    if not media_paths:
-        return
-    d = dataset_path(name)
-    items = read_metadata(name)
-    index = {
-        (field, str(item.get(field))): item
-        for item in items
-        for field in ("image", "video", "audio")
-        if item.get(field)
-    }
-    changed = False
-    for relative in media_paths:
-        rel_name = relative.as_posix()
-        field = _media_field(rel_name)
-        caption_path = (d / relative).with_suffix(".txt")
-        prompt = ""
-        if caption_path.is_file():
-            prompt = caption_path.read_text(encoding="utf-8", errors="replace").strip()
-        item = index.get((field, rel_name))
-        if item is None:
-            item = {field: rel_name, "prompt": prompt}
-            items.append(item)
-            index[(field, rel_name)] = item
-            changed = True
-        elif caption_path.is_file() and item.get("prompt") != prompt:
-            item["prompt"] = prompt
-            changed = True
-    if changed:
-        write_metadata(name, items)
 
 def add_files(name: str, files: List[Path]) -> List[str]:
-    d = dataset_path(name)
+    d = dataset_path(name).resolve()
     saved: List[str] = []
-    media_paths: List[Path] = []
-    imported_metadata: List[Dict[str, Any]] = []
-    for src in files:
-        src = Path(src)
-        suffix = "".join(src.suffixes).lower()
-        if suffix in {".zip"}:
-            extracted, archive_metadata = _extract_zip(src, d)
-            saved.append(f"[Extracted] {src.name}")
-            media_paths.extend(
-                p for p in extracted if _is_media(p) and EDIT_INPUTS_DIR not in p.parts
-            )
-            imported_metadata.extend(archive_metadata)
-            continue
-        if suffix in {".tar", ".tar.gz", ".tgz"} or src.name.endswith(".tar.gz"):
-            extracted, archive_metadata = _extract_tar(src, d)
-            saved.append(f"[Extracted] {src.name}")
-            media_paths.extend(
-                p for p in extracted if _is_media(p) and EDIT_INPUTS_DIR not in p.parts
-            )
-            imported_metadata.extend(archive_metadata)
-            continue
-        target = d / src.name
-        if target.exists():
-            raise FileExistsError(f"File already exists: {src.name}")
-        shutil.copyfile(src, target)
-        saved.append(target.name)
-        if _is_media(target):
-            media_paths.append(Path(target.name))
-    _merge_archive_metadata(name, imported_metadata)
-    _sync_media_metadata(name, media_paths)
+    items = read_metadata(name)
+    with tempfile.TemporaryDirectory(prefix=".import-", dir=d.parent) as directory:
+        staging = Path(directory)
+        paths, imported = [], []
+        for src in map(Path, files):
+            lower = src.name.lower()
+            if lower.endswith((".zip", ".tar", ".tar.gz", ".tgz")):
+                try:
+                    extract = _extract_zip if lower.endswith(".zip") else _extract_tar
+                    extracted, samples = extract(src, staging)
+                except (zipfile.BadZipFile, tarfile.TarError, EOFError, NotImplementedError, RuntimeError, zlib.error) as exc:
+                    raise ValueError(f"Cannot read archive {src.name!r}: {exc}") from exc
+                if extracted:
+                    paths.extend(extracted)
+                    imported.extend(samples)
+                    saved.append(f"[Extracted] {src.name}")
+                continue
+            relative = Path(src.name)
+            if not _is_media(relative) and relative.suffix.lower() != ".txt":
+                raise ValueError(f"Unsupported upload: {src.name}")
+            _validate_archive_targets([relative], staging)
+            shutil.copyfile(src, staging / relative)
+            paths.append(relative)
+            if _is_media(relative):
+                imported.append({_media_field(relative.name): relative.name, "prompt": ""})
+            saved.append(src.name)
+
+        if not paths:
+            return saved
+        _validate_archive_targets(paths, d)
+        primary_paths = (path for path in paths if len(path.parts) == 1 and _is_media(path))
+        _index_primary_stems(primary_paths, map(Path, list_media(name)))
+        existing = {_primary_media(item): item for item in items}
+        for item in imported:
+            previous = existing.get(_primary_media(item))
+            if previous is None:
+                items.append(item)
+            else:
+                for field, value in item.items():
+                    previous.setdefault(field, value)
+
+        staged_paths = set(paths)
+        for item in items:
+            primary = _primary_media(item)
+            if primary is None or item.get("prompt"):
+                continue
+            media = Path(primary)
+            caption = media.with_suffix(".txt")
+            if caption in staged_paths:
+                prompt_path = staging / caption
+            elif media in staged_paths:
+                prompt_path = d / caption
+            else:
+                continue
+            if prompt_path.is_file():
+                item["prompt"] = prompt_path.read_text(encoding="utf-8-sig", errors="replace").strip()
+        moved = []
+        try:
+            for path in paths:
+                target = d / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                (staging / path).rename(target)
+                moved.append(target)
+            write_metadata(name, items)
+        except Exception:
+            for target in reversed(moved):
+                target.unlink()
+            raise
     return saved
+
 
 def _is_media(p: Path) -> bool:
     s = p.suffix.lower()
@@ -662,7 +536,6 @@ def list_media(name: str) -> List[str]:
         if (
             p.is_file()
             and _is_media(p)
-            and EDIT_INPUTS_DIR not in relative.parts
             and FIELDS_DIR not in relative.parts
             and not _is_archive_junk(relative)
         ):

@@ -62,8 +62,8 @@ def _resolve_extra_inputs(dataset_name: str, recipe: recipes.ModelRecipe) -> str
     if not dataset_name:
         return ""
     keys = datasets.get_extra_input_keys(dataset_name)
-    if "edit_image" not in set((recipe.default_data_file_keys or "").split(",")):
-        keys = [key for key in keys if key != "edit_image"]
+    file_keys = set((recipe.default_data_file_keys or "").split(","))
+    keys = [key for key in keys if key not in {"edit_image", "input_audio"} or key in file_keys]
     return ",".join(dict.fromkeys([*recipe.derived_extra_inputs, *keys]))
 
 

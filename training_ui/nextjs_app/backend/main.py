@@ -242,7 +242,7 @@ async def api_upload_files(name: str, files: List[UploadFile] = File(...)):
             filename = _upload_filename(f.filename)
             tp = tempdir / filename
             if tp.exists():
-                raise ValueError(f"Duplicate filename in the same upload: {filename}")
+                raise HTTPException(400, f"Duplicate filename in the same upload: {filename}")
             with tp.open("wb") as output:
                 while chunk := await f.read(1024 * 1024):
                     output.write(chunk)
@@ -256,44 +256,6 @@ async def api_upload_files(name: str, files: List[UploadFile] = File(...)):
             await f.close()
         shutil.rmtree(tempdir, ignore_errors=True)
     return {"saved": saved}
-
-
-@app.post("/api/datasets/{name}/media/{filename:path}/edit-inputs")
-async def api_upload_edit_inputs(name: str, filename: str, files: List[UploadFile] = File(...)):
-    tempdir = Path(tempfile.mkdtemp(prefix="diffsynth_webui_edit_inputs_"))
-    tmp_paths: List[Path] = []
-    try:
-        for upload in files:
-            upload_name = _upload_filename(upload.filename)
-            temp_path = tempdir / upload_name
-            if temp_path.exists():
-                raise HTTPException(400, f"Duplicate filename in the same upload: {upload_name}")
-            with temp_path.open("wb") as output:
-                while chunk := await upload.read(1024 * 1024):
-                    output.write(chunk)
-            tmp_paths.append(temp_path)
-        try:
-            saved = ds_core.add_edit_inputs(name, filename, tmp_paths)
-        except FileNotFoundError as e:
-            raise HTTPException(404, str(e)) from e
-        except (ValueError, FileExistsError) as e:
-            raise HTTPException(400, str(e)) from e
-    finally:
-        for upload in files:
-            await upload.close()
-        shutil.rmtree(tempdir, ignore_errors=True)
-    return {"saved": saved}
-
-
-@app.delete("/api/datasets/{name}/media/{filename:path}/edit-inputs")
-def api_delete_edit_inputs(name: str, filename: str, req: DeleteMediaReq):
-    try:
-        deleted = ds_core.delete_edit_inputs(name, filename, req.files)
-    except FileNotFoundError as e:
-        raise HTTPException(404, str(e)) from e
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
-    return {"deleted": deleted}
 
 
 @app.post("/api/datasets/{name}/media/{filename:path}/fields/{field}")
