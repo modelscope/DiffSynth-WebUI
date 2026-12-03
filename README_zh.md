@@ -212,8 +212,8 @@ training_ui/data/datasets/<dataset-name>/
 
 metadata.jsonl 每行一条样本：
 ```text
-{"file": "001.jpg", "prompt": "a cat sitting on a sofa"}
-{"file": "002.jpg", "prompt": "make the sofa red", "edit_image": "_fields/002/edit_image/input_image.jpg"}
+{"image": "001.jpg", "prompt": "a cat sitting on a sofa"}
+{"image": "002.jpg", "prompt": "make the sofa red", "edit_image": "_fields/002/edit_image/input_image.jpg"}
 ```
 
 **无需手动裁剪或缩放** —— 训练时会按配置的分辨率自动处理

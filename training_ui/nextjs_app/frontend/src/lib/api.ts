@@ -106,23 +106,6 @@ export const api = {
       method: "DELETE",
       body: JSON.stringify({ files }),
     }),
-  uploadDatasetEditInputs: async (name: string, mediaPath: string, files: File[]) => {
-    const form = new FormData();
-    for (const file of files) form.append("files", file);
-    const resp = await fetch(
-      resolve(
-        `/api/datasets/${encodeURIComponent(name)}/media/${encodeURIComponent(mediaPath)}/edit-inputs`,
-      ),
-      { method: "POST", body: form },
-    );
-    if (!resp.ok) throw new Error((await resp.text()).trim() || `${resp.status} ${resp.statusText}`);
-    return resp.json() as Promise<{ saved: string[] }>;
-  },
-  deleteDatasetEditInputs: (name: string, mediaPath: string, files: string[]) =>
-    req<{ deleted: string[] }>(
-      `/api/datasets/${encodeURIComponent(name)}/media/${encodeURIComponent(mediaPath)}/edit-inputs`,
-      { method: "DELETE", body: JSON.stringify({ files }) },
-    ),
   uploadDatasetFieldMedia: async (name: string, mediaPath: string, field: string, files: File[]) => {
     const form = new FormData();
     files.forEach((file) => form.append("files", file));

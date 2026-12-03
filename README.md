@@ -211,8 +211,8 @@ training_ui/data/datasets/<dataset-name>/
 
 One sample per line in `metadata.jsonl`:
 ```text
-{"file": "001.jpg", "prompt": "a cat sitting on a sofa"}
-{"file": "002.jpg", "prompt": "make the sofa red", "edit_image": "_fields/002/edit_image/input_image.jpg"}
+{"image": "001.jpg", "prompt": "a cat sitting on a sofa"}
+{"image": "002.jpg", "prompt": "make the sofa red", "edit_image": "_fields/002/edit_image/input_image.jpg"}
 ```
 
 **No manual cropping or resizing required** — samples are processed automatically at the configured resolution during training.
