@@ -117,6 +117,7 @@ export default function NewTaskPage() {
   const [modelFamily, setModelFamily] = useState<string>("");
   const [modelType, setModelType] = useState<string>("");
   const [modelPaths, setModelPaths] = useState<ModelPath[]>([]);
+  const [extraModelConfigFile, setExtraModelConfigFile] = useState("");
   const [enableCustomLoraTarget, setEnableCustomLoraTarget] = useState(false);
   const [loraTargetModules, setLoraTargetModules] = useState("");
   const [loraRank, setLoraRank] = useState<number | "">(32);
@@ -159,6 +160,7 @@ export default function NewTaskPage() {
         setModelFamily(recipe?.family || "");
         setModelType(cfg.model_type || "");
         setModelPaths(cfg.model_paths || []);
+        setExtraModelConfigFile(cfg.extra_model_config_file ?? recipe?.extra_defaults?.extra_model_config_file ?? "");
         setEnableCustomLoraTarget(!!cfg.enable_custom_lora_target);
         setLoraTargetModules(cfg.lora_target_modules || "");
         setLoraRank(cfg.lora_rank ?? 32);
@@ -228,6 +230,7 @@ export default function NewTaskPage() {
     setModelFamily(family);
     setModelType("");
     setModelPaths([]);
+    setExtraModelConfigFile("");
     setStageParameters([]);
     setSamplingRows([]);
   }
@@ -261,6 +264,7 @@ export default function NewTaskPage() {
         exclude_modules: mp.exclude_modules || "",
       })),
     );
+    setExtraModelConfigFile(r.extra_defaults?.extra_model_config_file ?? "");
     setLoraTargetModules(r.default_lora_target || "");
     setEnableCustomLoraTarget(!!r.default_enable_custom_lora_target);
     setLoraRank(r.default_lora_rank || 32);
@@ -366,6 +370,10 @@ export default function NewTaskPage() {
       resume_from_checkpoint: resumeFromCheckpoint.trim(),
       samples,
     };
+    const extraModelConfig = extraModelConfigFile.trim();
+    if (extraModelConfig || currentRecipe?.extra_defaults?.extra_model_config_file) {
+      config.extra_model_config_file = extraModelConfig;
+    }
     if (!currentRecipe?.disable_sections?.includes("resolution")) {
       config.resolution_mode = resolutionMode;
       config.max_pixels = resolutionMode === "max_pixels"
@@ -651,6 +659,24 @@ export default function NewTaskPage() {
                   + Add Row
                 </Button>
               </div>
+            </Field>
+
+            <Field
+              label="Extra Model Config"
+              hint={
+                <>
+                  Register additional model architectures using a local JSON file path or{" "}
+                  <code>{"<model_id>:<origin_file_pattern>"}</code>. Separate multiple
+                  entries with commas.
+                </>
+              }
+            >
+              <input
+                className="w-full"
+                aria-label="Extra Model Config"
+                value={extraModelConfigFile}
+                onChange={(e) => setExtraModelConfigFile(e.target.value)}
+              />
             </Field>
 
             <Field label="LoRA Settings">

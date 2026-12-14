@@ -249,6 +249,15 @@ class ModelRecipe:
     dataset_repeat_stage_index: Optional[int] = None
     editable_stage_parameters: List[Dict[str, Any]] = field(default_factory=list)
 
+    def resolve_extra_model_config_file(self, config: Dict[str, Any]) -> Optional[str]:
+        value = config.get("extra_model_config_file")
+        if value is None:
+            value = self.extra_defaults.get("extra_model_config_file")
+        if value is not None and not isinstance(value, str):
+            raise ValueError("extra_model_config_file must be a comma-separated string")
+        paths = [part.strip() for part in (value or "").split(",")]
+        return ",".join(filter(None, paths)) or None
+
 
 def _load_recipe(path: Path) -> ModelRecipe:
     data = json.loads(path.read_text(encoding="utf-8"))

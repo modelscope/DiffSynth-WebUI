@@ -36,6 +36,7 @@ class SamplingConfig:
     checkpoint: str
     output_dir: str
     samples: List[SampleRequest]
+    extra_model_config_file: str | None = None
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "SamplingConfig":
@@ -58,6 +59,7 @@ class SamplingConfig:
         return cls(
             **values, pipeline=dict(pipeline), input_schema=list(input_schema),
             samples=[SampleRequest.from_dict(item) for item in raw_samples],
+            extra_model_config_file=data.get("extra_model_config_file"),
         )
 
     @classmethod
@@ -70,8 +72,11 @@ class SamplingConfig:
     def write(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_name(f"{path.name}.tmp.{os.getpid()}")
+        payload = asdict(self)
+        if self.extra_model_config_file is None:
+            payload.pop("extra_model_config_file")
         temporary.write_text(
-            json.dumps(asdict(self), ensure_ascii=False, indent=2) + "\n",
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
         os.replace(temporary, path)

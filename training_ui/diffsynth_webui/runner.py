@@ -77,6 +77,7 @@ def build_command(
     metadata_path = datasets.metadata_path(ds_name)
 
     origin, model_paths_str, fp8_str, quant_str = _stringify_model_paths(cfg.get("model_paths") or [])
+    extra_model_config_file = recipe.resolve_extra_model_config_file(cfg)
 
     if cfg.get("enable_custom_lora_target"):
         lora_target = (cfg.get("lora_target_modules") or "").strip()
@@ -117,6 +118,7 @@ def build_command(
         add("model_id_with_origin_paths", origin)
     if model_paths_str:
         add("model_paths", model_paths_str)
+    add("extra_model_config_file", extra_model_config_file)
     if fp8_str:
         add("fp8_models", fp8_str)
     if quant_str:
@@ -168,16 +170,13 @@ def build_command(
         argv.append("--find_unused_parameters")
 
     for k, v in recipe.extra_defaults.items():
+        if k == "extra_model_config_file":
+            continue
         if isinstance(v, bool):
             if v:
                 argv.append(f"--{k}")
         elif v is not None and v != "":
             add(k, str(v))
-
-    extra_cli = cfg.get("extra_cli") or []
-    for tok in extra_cli:
-        if tok:
-            argv.append(str(tok))
 
     if len(recipe.training_stages) > 1:
         if resume_from_checkpoint:

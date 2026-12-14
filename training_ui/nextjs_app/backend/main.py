@@ -350,6 +350,8 @@ def _validate_task_config(cfg: Dict[str, Any]) -> tuple[str, str]:
     gpu_index = cfg.get("gpu_index")
     if isinstance(gpu_index, bool) or not isinstance(gpu_index, int) or gpu_index < 0:
         raise HTTPException(400, "config.gpu_index must be a non-negative integer")
+    if cfg.get("extra_model_config_file") is not None and not isinstance(cfg["extra_model_config_file"], str):
+        raise HTTPException(400, "config.extra_model_config_file must be a comma-separated string")
     checkpoint = str(cfg.get("resume_from_checkpoint") or "").strip()
     if checkpoint:
         checkpoint_path = Path(checkpoint).expanduser()
