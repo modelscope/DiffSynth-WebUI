@@ -119,6 +119,7 @@ def _prepare_sampling_config(run: tasks.TaskRunRecord) -> Optional[Path]:
 
     sample_dir = (Path(run.output_path) / "final_samples").resolve()
     sample_dir.mkdir(parents=True, exist_ok=True)
+    extra_model_config_file = recipe.resolve_extra_model_config_file(run.config)
     plan = SamplingConfig(
         run_id=run.id,
         model_type=recipe.name,
@@ -126,6 +127,7 @@ def _prepare_sampling_config(run: tasks.TaskRunRecord) -> Optional[Path]:
         input_schema=list(input_schema),
         checkpoint=str(checkpoint.resolve()),
         output_dir=str(sample_dir),
+        extra_model_config_file=extra_model_config_file,
         samples=[
             SampleRequest(
                 prompt=str(sample.get("prompt") or "").strip(),
@@ -164,6 +166,10 @@ def run_sampling(run_id: str) -> str:
 
     print(f"Loading {plan.pipeline['class']} and LoRA checkpoint {plan.checkpoint}", flush=True)
     try:
+        if plan.extra_model_config_file:
+            from diffsynth.diffusion.training_module import DiffusionTrainingModule
+
+            DiffusionTrainingModule().register_extra_model_config(plan.extra_model_config_file)
         pipe = build_pipeline(plan.pipeline, Path(plan.checkpoint))
     except Exception:
         traceback.print_exc()
