@@ -11,7 +11,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-from . import config, datasets, tasks, recipes, settings
+from . import config, datasets, gpu_info, tasks, recipes, settings
 
 
 _TRAINING_CONFIG_FILE = "training_config.json"
@@ -387,37 +387,22 @@ def start_task(task_id: str) -> tasks.TaskRecord:
     try:
         run = prepare_run(run.id)
         payload = _read_prepared_training_config(run)
+        env = _subprocess_env()
+        env["CUDA_VISIBLE_DEVICES"] = gpu_info.resolve_gpu_device(payload["user_config"].get("gpu_index", 0))
+        log_path = payload["resolved"]["log_path"]
+        with open(log_path, "a", buffering=1, encoding="utf-8") as logf:
+            logf.write(f"\n===== [{_now()}] Training Started =====\n")
+            proc = subprocess.Popen(
+                [sys.executable, "-m", "diffsynth_webui.run_worker", "--run-id", run.id],
+                cwd=str(config.DIFFSYNTH_STUDIO_ROOT),
+                env=env,
+                stdout=logf,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
     except Exception:
         tasks.update_run(run.id, status="failed", finished_at=_now())
         raise
-    cfg = dict(payload["user_config"])
-    resolved = payload["resolved"]
-    argv = [str(item) for item in resolved["command"]]
-    output_path = str(resolved["output_path"])
-    log_path = str(resolved["log_path"])
-
-    env = _subprocess_env()
-    env["CUDA_VISIBLE_DEVICES"] = str(cfg.get("gpu_index", 0))
-
-    Path(output_path).mkdir(parents=True, exist_ok=True)
-    logf = open(log_path, "a", buffering=1, encoding="utf-8")
-    logf.write(f"\n===== [{_now()}] Training Started =====\n")
-    logf.flush()
-
-    try:
-        proc = subprocess.Popen(
-            [sys.executable, "-m", "diffsynth_webui.run_worker", "--run-id", run.id],
-            cwd=str(config.DIFFSYNTH_STUDIO_ROOT),
-            env=env,
-            stdout=logf,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-    except Exception:
-        logf.close()
-        tasks.update_run(run.id, status="failed", finished_at=_now())
-        raise
-    logf.close()
 
     tasks.update_run(
         run.id,
@@ -473,6 +458,8 @@ def refresh_status(task_id: str) -> tasks.TaskRecord:
     task = tasks.get_task(task_id)
     run = task.latest_run
     if not run or run.status not in tasks.ACTIVE_RUN_STATUSES:
+        return task
+    if run.status == "preparing" and not run.os_pid:
         return task
     rc: Optional[int] = None
     exited = False

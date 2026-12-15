@@ -42,20 +42,45 @@ def _nvidia_gpus() -> List[Dict[str, Any]]:
     return gpus
 
 
-def _visible_nvidia_gpu(index: int, nvidia_gpus: List[Dict[str, Any]]) -> Dict[str, Any] | None:
-    visible = [item.strip() for item in os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",") if item.strip()]
-    if index < len(visible):
-        token = visible[index]
-        for gpu in nvidia_gpus:
-            if token.isdigit() and gpu["index"] == int(token):
-                return gpu
-            if gpu["uuid"] == token or gpu["uuid"].startswith(token):
-                return gpu
-    return nvidia_gpus[index] if index < len(nvidia_gpus) else None
+def _visible_devices() -> List[str] | None:
+    value = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if value is None:
+        return None
+    devices = []
+    for item in value.split(","):
+        token = item.strip()
+        if not token or token == "-1":
+            break
+        devices.append(token)
+    return devices
+
+
+def resolve_gpu_device(index: int) -> str:
+    devices = _visible_devices()
+    if index < 0 or (devices is not None and index >= len(devices)):
+        raise ValueError(f"GPU {index} is outside CUDA_VISIBLE_DEVICES")
+    return str(index) if devices is None else devices[index]
+
+
+def _nvidia_gpu_by_token(token: str, nvidia_gpus: List[Dict[str, Any]]) -> Dict[str, Any] | None:
+    for gpu in nvidia_gpus:
+        if token.isdigit() and gpu["index"] == int(token):
+            return gpu
+        if token.startswith("GPU-") and gpu["uuid"].startswith(token):
+            return gpu
+    return None
 
 
 def get_gpus() -> List[Dict[str, Any]]:
     nvidia_gpus = _nvidia_gpus()
+    devices = _visible_devices()
+    if devices is not None:
+        visible = []
+        for index, token in enumerate(devices):
+            gpu = _nvidia_gpu_by_token(token, nvidia_gpus)
+            if gpu is not None:
+                visible.append({**gpu, "index": index})
+        nvidia_gpus = visible
     # ROCm exposes AMD devices through PyTorch's CUDA-compatible API.
     try:
         import torch
@@ -63,7 +88,7 @@ def get_gpus() -> List[Dict[str, Any]]:
             result: List[Dict[str, Any]] = []
             for index in range(torch.cuda.device_count()):
                 props = torch.cuda.get_device_properties(index)
-                telemetry = _visible_nvidia_gpu(index, nvidia_gpus)
+                telemetry = next((gpu for gpu in nvidia_gpus if gpu["index"] == index), None)
                 try:
                     free, total = torch.cuda.mem_get_info(index)
                     total_mb = int(total / (1024 ** 2))
