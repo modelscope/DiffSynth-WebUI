@@ -20,6 +20,7 @@ PIPELINE_MODULES = {
     "HiDreamO1ImagePipeline": "diffsynth.pipelines.hidream_o1_image",
     "HiUniPipeline": "diffsynth.pipelines.hiuni",
     "Ideogram4Pipeline": "diffsynth.pipelines.ideogram4",
+    "Ideogram4_6Pipeline": "diffsynth.pipelines.ideogram4_6",
     "JoyAIImagePipeline": "diffsynth.pipelines.joyai_image",
     "Krea2Pipeline": "diffsynth.pipelines.krea2",
     "LTX2AudioVideoPipeline": "diffsynth.pipelines.ltx2_audio_video",
