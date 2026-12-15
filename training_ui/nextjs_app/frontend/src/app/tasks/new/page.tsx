@@ -62,6 +62,7 @@ const MODEL_FAMILY_LABELS: Record<string, string> = {
   fibo: "Fibo",
   hidream_o1_image: "HiDream-O1-Image",
   ideogram4: "Ideogram 4",
+  ideogram4_6: "Ideogram 4.6",
   joyai_image: "JoyAI-Image",
   krea2: "Krea-2",
   lingbot_video: "LingBot-Video",
