@@ -158,7 +158,7 @@ export default function DatasetDetailPage() {
     try {
       const result = await api.uploadFiles(name, pendingFiles);
       if (!result.saved.length) {
-        setUploadError("No files imported. Put primary media at the archive root.");
+        setUploadError("No files imported. Put primary media at the archive root or place all files in one top-level folder.");
         return;
       }
       setMsg(`Uploaded ${result.saved.length} files`);
