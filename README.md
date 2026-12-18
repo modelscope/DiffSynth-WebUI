@@ -136,7 +136,7 @@ Open the **Datasets** page:
 4. Open the dataset and import your sample files. Supported import methods:
     - Single file
     - Multiple files
-    - Archive (a `.txt` file with the same name as a media file is imported as its prompt)
+    - Archive (place primary media at the archive root or put the entire dataset in one top-level folder. A matching `.txt` file supplies each sample's prompt.)
 5. Write or edit the prompt for each sample, or use **Auto-Caption** to generate captions
 6. Add extra fields such as `edit_image` to each sample as required by the model you are training
 

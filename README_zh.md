@@ -135,7 +135,7 @@ NEXT_PORT=9000 BACKEND_PORT=9001 bash training_ui/launch.sh
 4. 打开数据集并导入样本文件，支持导入形式：
     - 单文件
     - 多文件
-    - 压缩包（与媒体文件同名的 `.txt` 会自动作为 Prompt 导入）
+    - 压缩包（主媒体文件可直接放在压缩包根目录，也可以将整个数据集放在同一个一级目录中。同名 `.txt` 会自动作为 Prompt 导入。）
 5. 为每条样本填写/编辑 Prompt，或使用 **Auto-Caption** 生成描述
 6. 按模型训练需要对每个样本依次添加 `edit_image` 或其他扩展字段
 

@@ -385,6 +385,15 @@ def _index_primary_stems(
 
 
 def _extract_archive_entries(entries, open_member, target_dir: Path):
+    # Compressing a dataset folder adds one shared directory above the samples.
+    if entries:
+        root = entries[0][1].parts[0]
+        if root != FIELDS_DIR and all(len(path.parts) > 1 and path.parts[0] == root for _, path in entries):
+            entries = [
+                (member, _safe_relative_path(path.relative_to(root).as_posix()))
+                for member, path in entries
+            ]
+
     samples = {
         path: {_media_field(path.name): path.name, "prompt": ""}
         for _, path in entries if len(path.parts) == 1 and _is_media(path)
