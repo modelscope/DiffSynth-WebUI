@@ -2,9 +2,11 @@
 
 # DiffSynth-WebUI
 
-**A Visual Training Workbench for Diffusion Models**
+**An Open-Source Training WebUI for Diffusion Models**
 
-Dataset Management · AI Auto-Captioning · Visual Training Configuration · Live Monitoring · Post-Training Sampling
+Train and fine-tune image, video, and audio generation models entirely from your browser.
+
+Dataset Management · AI Auto-Captioning · LoRA Training · Real-Time Monitoring · Post-Training Sampling
 
 Built on [DiffSynth-Studio](https://github.com/modelscope/DiffSynth-Studio)
 
