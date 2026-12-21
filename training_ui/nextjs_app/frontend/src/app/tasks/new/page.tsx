@@ -906,6 +906,7 @@ export default function NewTaskPage() {
             <div className="mt-4">
               <Field
                 label="Resume from checkpoint"
+                hint="Enter a local LoRA checkpoint path to continue training from those weights."
               >
                 <input
                   className="w-full"

@@ -139,6 +139,19 @@ def _safe_task_name(name: str) -> str:
     return (normalized or "task")[:80]
 
 
+def _create_unique_dir(parent: Path, name: str) -> Path:
+    parent.mkdir(parents=True, exist_ok=True)
+    path = parent / name
+    suffix = 2
+    while True:
+        try:
+            path.mkdir()
+            return path
+        except FileExistsError:
+            path = parent / f"{name}_{suffix}"
+            suffix += 1
+
+
 def _row_to_run(row) -> TaskRunRecord:
     return TaskRunRecord(
         id=row["id"], task_id=row["task_id"], task_name=row["task_name"],
@@ -182,8 +195,7 @@ def _row_to_task(conn, row) -> TaskRecord:
 def create_task(name: str, model_type: str, dataset: str, config_data: Dict[str, Any]) -> TaskRecord:
     settings.apply_path_settings()
     task_id = uuid.uuid4().hex[:12]
-    task_dir = config.OUTPUTS_ROOT / f"{task_id}_{_safe_task_name(name)}"
-    task_dir.mkdir(parents=True, exist_ok=False)
+    task_dir = _create_unique_dir(config.OUTPUTS_ROOT, _safe_task_name(name))
     now = _now()
     try:
         with db.tasks_conn() as conn:
@@ -248,11 +260,8 @@ def create_run(task_id: str) -> TaskRunRecord:
     if task.latest_run and task.latest_run.status in ACTIVE_RUN_STATUSES:
         raise ValueError("The task already has a preparing or running process")
     run_id = uuid.uuid4().hex[:16]
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    task_dir = Path(task.task_dir)
-    task_dir.mkdir(parents=True, exist_ok=True)
-    output_path = task_dir / timestamp
-    output_path.mkdir(parents=False, exist_ok=False)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    output_path = _create_unique_dir(Path(task.task_dir), timestamp)
     now = _now()
     try:
         with db.tasks_conn() as conn:
