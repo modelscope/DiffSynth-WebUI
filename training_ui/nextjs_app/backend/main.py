@@ -485,26 +485,34 @@ async def api_upload_sampling_inputs(
     if not allowed:
         raise HTTPException(400, f"unsupported sampling input type: {input_type}")
     target_dir = Path(task.task_dir) / "sampling_inputs" / sample_id / field_name
-    if target_dir.exists():
-        shutil.rmtree(target_dir)
-    target_dir.mkdir(parents=True, exist_ok=True)
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(dir=target_dir.parent))
+    backup = staging.with_name(staging.name + ".old")
     saved: List[str] = []
     try:
         for upload in files:
             filename = _upload_filename(upload.filename)
             if Path(filename).suffix.lower() not in allowed:
                 raise HTTPException(400, f"invalid {input_type} file: {filename}")
-            target = target_dir / filename
+            target = staging / filename
             if target.exists():
                 raise HTTPException(400, f"duplicate upload filename: {filename}")
             with target.open("wb") as output:
                 while chunk := await upload.read(1024 * 1024):
                     output.write(chunk)
-            saved.append(target.relative_to(Path(task.task_dir)).as_posix())
-    except Exception:
-        shutil.rmtree(target_dir, ignore_errors=True)
-        raise
+            saved.append((target_dir / filename).relative_to(Path(task.task_dir)).as_posix())
+
+        if target_dir.exists():
+            target_dir.rename(backup)
+        try:
+            staging.rename(target_dir)
+        except OSError:
+            if backup.exists():
+                backup.rename(target_dir)
+            raise
+        shutil.rmtree(backup, ignore_errors=True)
     finally:
+        shutil.rmtree(staging, ignore_errors=True)
         for upload in files:
             await upload.close()
     return {"saved": saved}
