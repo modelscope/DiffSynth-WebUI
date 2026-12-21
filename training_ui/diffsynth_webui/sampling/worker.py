@@ -61,9 +61,10 @@ def _resolve_sample_inputs(
     return resolved
 
 
-def _latest_checkpoint(output_path: str) -> Optional[Path]:
+def _latest_checkpoint(output_path: str | Path, *, recursive: bool = True) -> Optional[Path]:
     root = Path(output_path)
-    candidates = [path for path in root.rglob("*.safetensors") if path.is_file()]
+    paths = root.rglob("*.safetensors") if recursive else root.glob("*.safetensors")
+    candidates = [path for path in paths if path.is_file()]
     if not candidates:
         return None
 
@@ -112,10 +113,22 @@ def _prepare_sampling_config(run: tasks.TaskRunRecord) -> Optional[Path]:
             pipeline, model_paths
         )
         pipeline["from_pretrained"] = from_pretrained
-    checkpoint = _latest_checkpoint(run.output_path)
-    if not checkpoint:
-        _fail(run.id, "No .safetensors checkpoint was found after training.")
-        return None
+    staged_modules = [item for item in pipeline["lora_modules"] if "stage" in item]
+    if staged_modules:
+        root = Path(run.output_path)
+        for item in sorted(staged_modules, key=lambda item: item["stage"]):
+            stage = item["stage"]
+            directory = root if stage == len(recipe.training_stages) else root / f"stage_{stage}"
+            checkpoint = _latest_checkpoint(directory, recursive=False)
+            if not checkpoint:
+                _fail(run.id, f"No .safetensors checkpoint was found for stage {stage} in {directory}.")
+                return None
+            item["checkpoint"] = str(checkpoint.resolve())
+    else:
+        checkpoint = _latest_checkpoint(run.output_path)
+        if not checkpoint:
+            _fail(run.id, "No .safetensors checkpoint was found after training.")
+            return None
 
     sample_dir = (Path(run.output_path) / "final_samples").resolve()
     sample_dir.mkdir(parents=True, exist_ok=True)
@@ -164,7 +177,8 @@ def run_sampling(run_id: str) -> str:
         sampling_finished_at=None,
     )
 
-    print(f"Loading {plan.pipeline['class']} and LoRA checkpoint {plan.checkpoint}", flush=True)
+    checkpoints = [item["checkpoint"] for item in plan.pipeline["lora_modules"] if "checkpoint" in item]
+    print(f"Loading {plan.pipeline['class']} and LoRA checkpoint {', '.join(checkpoints) or plan.checkpoint}", flush=True)
     try:
         if plan.extra_model_config_file:
             from diffsynth.diffusion.training_module import DiffusionTrainingModule

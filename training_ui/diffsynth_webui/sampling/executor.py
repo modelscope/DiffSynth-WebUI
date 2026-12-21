@@ -36,7 +36,7 @@ def build_pipeline(spec: Dict[str, Any], checkpoint: Path) -> Any:
     pipe = pipeline_class.from_pretrained(**_decode(spec.get("from_pretrained") or {}))
     for item in spec.get("lora_modules") or []:
         target = getattr(pipe, str(item["module"]))
-        pipe.load_lora(target, str(checkpoint), alpha=float(item.get("alpha", 1.0)))
+        pipe.load_lora(target, str(item.get("checkpoint", checkpoint)), alpha=float(item.get("alpha", 1.0)))
     return pipe
 
 

@@ -127,10 +127,12 @@
       "lora_modules": [
         {
           "module": "vace",
+          "stage": 1,
           "alpha": 1
         },
         {
           "module": "vace2",
+          "stage": 2,
           "alpha": 1
         }
       ]

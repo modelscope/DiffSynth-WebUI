@@ -116,10 +116,12 @@
       "lora_modules": [
         {
           "module": "dit",
+          "stage": 1,
           "alpha": 1
         },
         {
           "module": "dit2",
+          "stage": 2,
           "alpha": 1
         }
       ]
