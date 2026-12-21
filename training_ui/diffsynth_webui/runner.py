@@ -129,7 +129,7 @@ def build_command(
         checkpoint_path = Path(resume_from_checkpoint).expanduser()
         if not checkpoint_path.is_file():
             raise ValueError(f"resume_from_checkpoint does not exist: {checkpoint_path}")
-        add("resume_from_checkpoint", str(checkpoint_path.resolve()))
+        add("lora_checkpoint", str(checkpoint_path.resolve()))
 
     add("lora_rank", cfg.get("lora_rank", recipe.default_lora_rank))
     argv.extend(["--lora_target_modules", lora_target])
@@ -170,6 +170,8 @@ def build_command(
         argv.append("--find_unused_parameters")
 
     for k, v in recipe.extra_defaults.items():
+        if k == "lora_checkpoint" and resume_from_checkpoint:
+            continue
         if k == "extra_model_config_file":
             continue
         if isinstance(v, bool):
