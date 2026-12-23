@@ -221,20 +221,22 @@ def read_metadata(name: str) -> List[Dict[str, Any]]:
     if not p.is_file():
         return []
     items: List[Dict[str, Any]] = []
-    for line in p.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            item = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(item, dict):
-            continue
-        media_path = _primary_media(item)
-        if media_path and _is_archive_junk(Path(media_path)):
-            continue
-        items.append(item)
+    # Unicode line separators can occur inside JSON strings written by write_metadata.
+    with p.open("r", encoding="utf-8-sig") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(item, dict):
+                continue
+            media_path = _primary_media(item)
+            if media_path and _is_archive_junk(Path(media_path)):
+                continue
+            items.append(item)
     return items
 
 
