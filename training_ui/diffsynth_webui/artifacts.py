@@ -58,14 +58,17 @@ def list_samples(task_id: str) -> List[Dict[str, Any]]:
     run = task_core.get_task(task_id).latest_run
     samples = (run.config.get("samples") if run else None) or []
     prompts = [
-        str(sample.get("prompt") or "").strip()
+        str(sample.get("prompt") or "").strip() or None
         for sample in samples
-        if isinstance(sample, dict) and str(sample.get("prompt") or "").strip()
+        if isinstance(sample, dict)
     ]
     out: List[Dict[str, Any]] = []
     for p in sorted(sample_root.rglob("*")):
         if p.is_file() and p.suffix.lower() in _SAMPLE_EXTS:
             rel = str(p.relative_to(d))
+            # The worker numbers outputs from 1. Missing files leave gaps.
+            match = re.fullmatch(r"sample_(\d+)", p.stem)
+            index = int(match.group(1)) - 1 if match else len(out)
             out.append({
                 "name": p.name,
                 "rel_path": rel,
@@ -75,7 +78,7 @@ def list_samples(task_id: str) -> List[Dict[str, Any]]:
                     else "video" if p.suffix.lower() in _VIDEO_EXTS
                     else "audio"
                 ),
-                "prompt": prompts[len(out)] if len(out) < len(prompts) else None,
+                "prompt": prompts[index] if 0 <= index < len(prompts) else None,
             })
     return out
 
