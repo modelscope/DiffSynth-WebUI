@@ -249,26 +249,24 @@ def write_metadata(name: str, items: List[Dict[str, Any]]) -> None:
 
 
 def upsert_item(name: str, media_path: str, prompt: str, **extras: Any) -> None:
+    media_path = _primary_media_path(media_path).as_posix()
     items = read_metadata(name)
-    field = _media_field(media_path)
     for it in items:
-        if it.get(field) == media_path:
+        if _primary_media(it) == media_path:
             it["prompt"] = prompt
             for k, v in extras.items():
                 it[k] = v
             write_metadata(name, items)
             return
-    row = {field: media_path, "prompt": prompt}
+    row = {_media_field(media_path): media_path, "prompt": prompt}
     row.update(extras)
     items.append(row)
     write_metadata(name, items)
 
 
 def remove_item(name: str, media_path: str) -> None:
-    items = [
-        it for it in read_metadata(name)
-        if all(it.get(field) != media_path for field in ("image", "video", "audio"))
-    ]
+    media_path = _primary_media_path(media_path).as_posix()
+    items = [it for it in read_metadata(name) if _primary_media(it) != media_path]
     write_metadata(name, items)
 
 
