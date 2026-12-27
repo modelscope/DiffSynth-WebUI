@@ -136,7 +136,7 @@ def read_loss(task_id: str) -> List[Dict[str, Any]]:
     csv_path = d / "loss.csv"
     if csv_path.is_file():
         try:
-            with csv_path.open("r", encoding="utf-8") as f:
+            with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
                 reader = csv.DictReader(f)
                 for row in reader:
                     try:
@@ -146,7 +146,7 @@ def read_loss(task_id: str) -> List[Dict[str, Any]]:
                         loss = float(row["value"])
                         if math.isfinite(loss):
                             series.append({"step": step, "loss": loss})
-                    except (TypeError, ValueError):
+                    except (KeyError, OverflowError, TypeError, ValueError):
                         continue
         except (OSError, csv.Error):
             series = []
