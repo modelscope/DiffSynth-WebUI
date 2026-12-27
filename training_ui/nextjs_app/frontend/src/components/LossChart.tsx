@@ -46,7 +46,8 @@ export function LossChart({
   const padB = 24;
 
   const xs = points.map((p) => p.step);
-  const ys = points.map((p) => p.loss);
+  // The first visible averages can include earlier steps outside the 500-point window.
+  const ys = [...points, ...smoothedPoints].map((p) => p.loss);
   const xMin = Math.min(...xs);
   const xMax = Math.max(...xs);
   const yMin = Math.min(...ys);
