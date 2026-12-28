@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from contextlib import contextmanager
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Iterator, Optional, Tuple
 
 from . import config
 
+# Keep the partial index and the task list JOIN predicate identical.
+ACTIVE_RUN_STATUSES = ("preparing", "running", "sampling")
+ACTIVE_RUN_SQL = f"status IN {ACTIVE_RUN_STATUSES}"
 
 _SCHEMA_TASKS = """
 CREATE TABLE IF NOT EXISTS tasks (
@@ -17,12 +20,13 @@ CREATE TABLE IF NOT EXISTS tasks (
     dataset       TEXT,
     config_json   TEXT NOT NULL,
     task_dir      TEXT,
+    output_root   TEXT,
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL
 );
 """
 
-_SCHEMA_TASK_RUNS = """
+_SCHEMA_TASK_RUNS = f"""
 CREATE TABLE IF NOT EXISTS task_runs (
     id            TEXT PRIMARY KEY,
     task_id        TEXT NOT NULL,
@@ -31,6 +35,7 @@ CREATE TABLE IF NOT EXISTS task_runs (
     config_json   TEXT NOT NULL,
     command_json  TEXT,
     output_path   TEXT NOT NULL,
+    dataset_root  TEXT,
     log_path      TEXT,
     os_pid        INTEGER,
     returncode    INTEGER,
@@ -46,6 +51,7 @@ CREATE TABLE IF NOT EXISTS task_runs (
     sampling_started_at  TEXT,
     sampling_finished_at TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_task_runs_one_active ON task_runs (task_id) WHERE {ACTIVE_RUN_SQL};
 CREATE INDEX IF NOT EXISTS idx_task_runs_task_id ON task_runs (task_id, created_at DESC);
 """
 
@@ -71,7 +77,7 @@ CREATE TABLE IF NOT EXISTS caption_models (
 
 
 _INIT_LOCK = threading.Lock()
-_INITIALIZED_PATHS: Optional[Tuple[Path, Path]] = None
+_INITIALIZED_PATHS: tuple[Path, Path] | None = None
 
 
 def _connect(path: Path) -> sqlite3.Connection:
@@ -82,7 +88,7 @@ def _connect(path: Path) -> sqlite3.Connection:
 
 def _init_db(path: Path, schema: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with _connect(path) as conn:
+    with closing(_connect(path)) as conn:
         conn.executescript(schema)
 
 
@@ -96,35 +102,27 @@ def init_all() -> None:
             return
         config.ensure_dirs()
         _init_db(paths[0], _SCHEMA_TASKS + _SCHEMA_TASK_RUNS)
-        with _connect(paths[0]) as conn:
-            conn.execute(
-                "CREATE UNIQUE INDEX IF NOT EXISTS idx_task_runs_one_active "
-                "ON task_runs (task_id) "
-                "WHERE status IN ('preparing', 'running', 'sampling')"
-            )
         _init_db(paths[1], _SCHEMA_SETTINGS)
         _INITIALIZED_PATHS = paths
 
 
 @contextmanager
-def tasks_conn() -> Iterator[sqlite3.Connection]:
+def _connection(path: Path, *, write: bool = False) -> Iterator[sqlite3.Connection]:
     init_all()
-    conn = _connect(config.DB_PATH)
+    conn = _connect(path)
     conn.row_factory = sqlite3.Row
     try:
+        if write:
+            conn.execute("BEGIN IMMEDIATE")
         yield conn
         conn.commit()
     finally:
         conn.close()
 
 
-@contextmanager
-def settings_conn() -> Iterator[sqlite3.Connection]:
-    init_all()
-    conn = _connect(config.SETTINGS_DB_PATH)
-    conn.row_factory = sqlite3.Row
-    try:
-        yield conn
-        conn.commit()
-    finally:
-        conn.close()
+def tasks_conn(*, write: bool = False):
+    return _connection(config.DB_PATH, write=write)
+
+
+def settings_conn():
+    return _connection(config.SETTINGS_DB_PATH)

@@ -100,7 +100,7 @@ NEXT_PORT=9000 BACKEND_PORT=9001 bash training_ui/launch.sh
 
 1. **启动并打开** `http://127.0.0.1:8100/dashboard`
 2. **Training Datasets → Create Dataset**，选 Image，导入几十张图片
-3. 点 **Auto-Caption** 批量生成描述（需先在 Settings 里配置标注模型），或手动填写 Prompt
+3. 点击 **Auto-Caption** 批量生成描述（需先在 Settings 里配置标注模型），或手动填写 Prompt
 4. **New Task**：选模型 → 选 GPU → 选刚建的数据集 → 其余保持默认
 5. 点 **Create Task**，进入任务详情页看日志与 Loss 曲线
 6. 训练完成后在页面底部下载 `*.safetensors`并查看采样结果
@@ -127,17 +127,31 @@ NEXT_PORT=9000 BACKEND_PORT=9001 bash training_ui/launch.sh
 
 ### 第二步：准备数据集
 
-进入 **Datasets** 页面：
+1. 在 **Training Datasets** 中输入数据集名称并选择媒体类型。
+2. 选择 **Training Template**。**Target Model** 会列出该模板支持的模型。保留 **Any model** 使用模板的默认字段，选择具体模型则使用该模型的字段。选择 **General** 可查看当前媒体类型的全部模型。在 **Dataset format** 中查看字段说明和示例。
+3. 点击 **Create Dataset → Import data**，选择下表中的一种方式导入数据。
 
-1. 输入数据集名称
-2. 选择 Image、Video 或 Audio 类型
-3. 点击 **Create Dataset**
-4. 打开数据集并导入样本文件，支持导入形式：
-    - 单文件
-    - 多文件
-    - 压缩包（主媒体文件可直接放在压缩包根目录，也可以将整个数据集放在同一个一级目录中。同名 `.txt` 会自动作为 Prompt 导入。）
-5. 为每条样本填写/编辑 Prompt，或使用 **Auto-Caption** 生成描述
-6. 按模型训练需要对每个样本依次添加 `edit_image` 或其他扩展字段
+| 导入方式 | 用途 |
+|---|---|
+| Files | 上传一个或多个媒体文件，或为已有样本补齐缺失的辅助媒体和提示词 |
+| Folder | 上传包含媒体文件和可选标注的本地文件夹 |
+| Studio example | 先选择具体的 **Target Model**，再通过 ModelScope SDK 下载该模型和模板对应的 DiffSynth-Studio 示例训练数据集 |
+
+**Files**
+
+默认情况下，每个目标媒体文件创建一条独立样本。已有样本时，可在 **Import as** 中选择辅助媒体字段或 `prompt`，分别上传媒体文件或 UTF-8 编码的 TXT 文件。系统按文件名匹配，忽略扩展名，只补齐缺失的输入。
+
+**Folder**
+
+选择以下三种目录组织方式之一。
+
+- **Media files** 每个符合目标类型的媒体文件对应一条样本。可在 `001.jpg` 旁放置 `001.txt` 提供提示词。若还有需要手动填写的必填辅助字段，请在预览时确认将这些媒体作为训练目标导入，之后再补齐其他字段。
+- **Field folders** 将同一字段的所有文件放入以字段名命名的目录，按文件名匹配，忽略扩展名。例如，`image/001.png`、`edit_image/001.jpg` 和可选的 `prompt/001.txt` 组成一条样本。只需提供目标媒体目录，未匹配到目标的辅助文件会跳过。多张参考图可放入 `edit_image/001/`，按文件名排序。
+- **Metadata** 在根目录提供一个 `metadata.csv`、`metadata.json` 或 `metadata.jsonl`。使用 **Dataset format** 中的字段名，通过相对路径引用媒体文件。文件名和目录结构可自行安排。
+
+同一目标路径只能对应一条样本。若同一目录下的目标文件仅扩展名不同（如 `001.png` 和 `001.jpg`），请使用 **Metadata** 导入。
+
+导入后，可在 **Grid** 浏览样本，在 **Table** 修改提示词，在 **Editor** 逐条编辑样本，或在 **Metadata** 查看、编辑和导出 `metadata.jsonl`。使用 **Auto-Caption** 自动生成提示词。**Training Readiness** 会自动统计无效样本和空提示词，点击对应项即可筛选样本。
 
 > 磁盘上的目录结构见[数据集格式](#数据集格式)。
 
@@ -196,8 +210,7 @@ training_ui/data/outputs/
 
 ## 数据集格式
 
-每个数据集是 `Dataset Directory` 下的一个独立目录。扩展字段的文件统一存放在 `_fields/` 中，
-由界面自动管理：
+每个数据集是 `Dataset Directory` 下的一个独立目录。Metadata 和 Studio example 导入保留原始相对路径。Field folders 和编辑器上传的扩展媒体保存在 `_fields/<去掉扩展名的目标相对路径>/<字段名称>/<原始文件名>`。例如 `cats/001.png` 对应 `_fields/cats/001/`。在编辑器中移除或替换媒体并保存后，系统会清理不再使用的目标和附件，保留仍被其他样本引用的文件。同一字段目录内的文件重名时，请先重命名再上传。
 
 ```text
 training_ui/data/datasets/<dataset-name>/

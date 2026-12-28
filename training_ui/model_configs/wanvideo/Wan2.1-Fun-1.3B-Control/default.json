@@ -2,6 +2,16 @@
   "family": "wanvideo",
   "name": "Wan2.1-Fun-1.3B-Control",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "video_control",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "wanvideo/Wan2.1-Fun-1.3B-Control/*",
+      "fields": [
+        {"name": "control_video", "type": "video", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/wanvideo/model_training/lora/Wan2.1-Fun-1.3B-Control.sh",
   "train_script": "examples/wanvideo/model_training/train.py",
   "defaults": {
@@ -59,7 +69,7 @@
     "find_unused_parameters": false,
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
-    "data_file_keys": "video,control_video",
+    "data_file_keys": "image,video,audio,edit_image,control_video",
     "use_gradient_checkpointing": false
   },
   "stages": [

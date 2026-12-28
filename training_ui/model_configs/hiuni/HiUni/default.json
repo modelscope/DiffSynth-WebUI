@@ -2,6 +2,14 @@
   "family": "hiuni",
   "name": "HiUni",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "hiuni/HiUni/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/hiuni/model_training/lora/HiUni.sh",
   "train_script": "examples/hiuni/model_training/train.py",
   "defaults": {
@@ -35,7 +43,7 @@
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
     "use_gradient_checkpointing": true,
-    "data_file_keys": "image"
+    "data_file_keys": "image,video,audio,edit_image"
   },
   "stages": [
     {}
@@ -75,9 +83,6 @@
           "preprocessor_config.json"
         ]
       }
-    },
-    "sample_prompts": [
-      "A ginger cat asleep beside a rain-streaked window, warm lamp light."
-    ]
+    }
   }
 }

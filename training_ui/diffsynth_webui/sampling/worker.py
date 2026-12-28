@@ -1,36 +1,26 @@
 from __future__ import annotations
 
-import re
 import copy
+import re
 import traceback
-from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
-from .. import tasks, recipes
-from .executor import build_pipeline, run_sample
-from .schema import SampleRequest, SamplingConfig
+from typing import Any
 
+from ..training import recipes, tasks
+from .executor import build_pipeline, run_sample
+from .inputs import resolve_file
+from .schema import SampleRequest, SamplingConfig, sample_stem, sampling_requests
 
 SAMPLING_CONFIG_FILE = "sampling_config.json"
 
 
-def _now() -> str:
-    return datetime.now().isoformat(timespec="seconds")
-
-
-def _samples(config_data: Dict[str, Any]) -> List[Dict[str, Any]]:
-    values = config_data.get("samples") or []
-    return [dict(value) for value in values if isinstance(value, dict)]
-
-
 def _resolve_sample_inputs(
-    run: tasks.TaskRunRecord,
-    raw_inputs: Dict[str, Any],
-    input_schema: List[Dict[str, Any]],
-) -> Dict[str, Any]:
+    root: Path,
+    raw_inputs: dict[str, Any],
+    input_schema: list[dict[str, Any]],
+) -> dict[str, Any]:
     # Sampling uploads are stored below the task directory and never accepted as absolute paths.
-    root = Path(tasks.get_task(run.task_id).task_dir).resolve()
-    resolved: Dict[str, Any] = {}
+    resolved: dict[str, Any] = {}
     for field in input_schema:
         name = str(field.get("name") or "")
         field_type = str(field.get("type") or "")
@@ -44,33 +34,24 @@ def _resolve_sample_inputs(
         values = raw_value if isinstance(raw_value, list) else ([raw_value] if raw_value else [])
         if bool(field.get("required")) and not values:
             raise ValueError(f"sampling input {name!r} is required")
-        paths: List[str] = []
+        paths: list[str] = []
         for value in values:
             relative = Path(str(value).replace("\\", "/"))
-            if relative.is_absolute() or ".." in relative.parts:
-                raise ValueError(f"invalid sampling input path: {value!r}")
-            path = (root / relative).resolve()
-            try:
-                path.relative_to(root)
-            except ValueError as exc:
-                raise ValueError(f"sampling input is outside the task directory: {value!r}") from exc
-            if not path.is_file():
-                raise FileNotFoundError(f"sampling input does not exist: {value}")
-            paths.append(str(path))
+            paths.append(str(resolve_file(root, relative)))
         resolved[name] = paths if field.get("multiple") else (paths[0] if paths else None)
     return resolved
 
 
-def _latest_checkpoint(output_path: str | Path, *, recursive: bool = True) -> Optional[Path]:
+def _latest_checkpoint(output_path: str | Path, *, recursive: bool = True) -> Path | None:
     root = Path(output_path)
     paths = root.rglob("*.safetensors") if recursive else root.glob("*.safetensors")
     candidates = [path for path in paths if path.is_file()]
     if not candidates:
         return None
 
-    def order(path: Path) -> Tuple[int, int, float, str]:
+    def order(path: Path) -> tuple[int, int, float, str]:
         # Prefer the highest epoch/step number, then modification time.
-        match = re.search(r"(epoch|step)[-_]?(\d+)", path.stem, re.I)
+        match = re.search(r"(epoch|step)[-_]?(\d+)", path.stem, re.IGNORECASE)
         kind = 1 if match and match.group(1).lower() == "epoch" else 0
         number = int(match.group(2)) if match else -1
         return kind, number, path.stat().st_mtime, str(path)
@@ -83,22 +64,23 @@ def _fail(run_id: str, message: str) -> None:
         run_id,
         sampling_status="failed",
         sampling_message=message,
-        sampling_finished_at=_now(),
+        sampling_finished_at=tasks.timestamp_now(),
     )
 
 
-def _prepare_sampling_config(run: tasks.TaskRunRecord) -> Optional[Path]:
-    raw_samples = _samples(run.config)
+def _prepare_sampling_config(run: tasks.TaskRunRecord) -> Path | None:
+    cfg = run.config
+    raw_samples = sampling_requests(cfg)
     if not raw_samples:
         tasks.update_run(
             run.id,
             sampling_status="skipped",
             sampling_message="No sampling requests configured.",
-            sampling_finished_at=_now(),
+            sampling_finished_at=tasks.timestamp_now(),
         )
         return None
 
-    recipe = recipes.get_recipe(str(run.config["model_type"]))
+    recipe = recipes.get_recipe(str(cfg["model_type"]))
     sampling = recipe.sampling
     pipeline = copy.deepcopy(sampling.get("pipeline"))
     extension = str(sampling.get("output_extension") or "")
@@ -106,7 +88,7 @@ def _prepare_sampling_config(run: tasks.TaskRunRecord) -> Optional[Path]:
     if not isinstance(pipeline, dict) or not extension.startswith("."):
         _fail(run.id, f"Model {recipe.name} does not have a valid sampling configuration.")
         return None
-    model_paths = run.config.get("model_paths") or []
+    model_paths = cfg.get("model_paths") or []
     from_pretrained = pipeline.get("from_pretrained") or {}
     if model_paths and isinstance(from_pretrained.get("model_configs"), list):
         from_pretrained["model_configs"] = recipes.rebuild_sampling_model_configs(
@@ -132,7 +114,7 @@ def _prepare_sampling_config(run: tasks.TaskRunRecord) -> Optional[Path]:
 
     sample_dir = (Path(run.output_path) / "final_samples").resolve()
     sample_dir.mkdir(parents=True, exist_ok=True)
-    extra_model_config_file = recipe.resolve_extra_model_config_file(run.config)
+    task_dir = Path(tasks.get_task(run.task_id).task_dir).resolve()
     plan = SamplingConfig(
         run_id=run.id,
         model_type=recipe.name,
@@ -140,16 +122,16 @@ def _prepare_sampling_config(run: tasks.TaskRunRecord) -> Optional[Path]:
         input_schema=list(input_schema),
         checkpoint=str(checkpoint.resolve()),
         output_dir=str(sample_dir),
-        extra_model_config_file=extra_model_config_file,
+        extra_model_config_file=recipe.resolve_extra_model_config_file(cfg),
         samples=[
             SampleRequest(
-                prompt=str(sample.get("prompt") or "").strip(),
+                prompt=sample["prompt"],
                 inputs=_resolve_sample_inputs(
-                    run,
+                    task_dir,
                     sample.get("inputs") if isinstance(sample.get("inputs"), dict) else {},
                     input_schema,
                 ),
-                output=str(sample_dir / f"sample_{index:03d}{extension}"),
+                output=str(sample_dir / f"{sample_stem(index)}{extension}"),
             )
             for index, sample in enumerate(raw_samples, 1)
         ],
@@ -173,7 +155,7 @@ def run_sampling(run_id: str) -> str:
         sampling_checkpoint=plan.checkpoint,
         sampling_script=f"{plan.pipeline['module']}:{plan.pipeline['class']}",
         sampling_message="",
-        sampling_started_at=_now(),
+        sampling_started_at=tasks.timestamp_now(),
         sampling_finished_at=None,
     )
 
@@ -222,6 +204,6 @@ def run_sampling(run_id: str) -> str:
         sampling_status="finished",
         sampling_current=len(plan.samples),
         sampling_message="",
-        sampling_finished_at=_now(),
+        sampling_finished_at=tasks.timestamp_now(),
     )
     return "finished"

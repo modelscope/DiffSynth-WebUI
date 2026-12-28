@@ -2,6 +2,14 @@
   "family": "moss_image",
   "name": "MOSS-Image-Base",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "moss_image/MOSS-Image-Base/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/moss_image/model_training/lora/MOSS-Image-Base.sh",
   "train_script": "examples/moss_image/model_training/train.py",
   "defaults": {
@@ -51,7 +59,7 @@
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
     "use_gradient_checkpointing": true,
-    "data_file_keys": "image,video"
+    "data_file_keys": "image,video,audio,edit_image"
   },
   "stages": [
     {}
