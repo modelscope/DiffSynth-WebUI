@@ -2,6 +2,17 @@
   "family": "flux",
   "name": "FLUX.1-Fill-dev",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "image_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "flux/FLUX.1-Fill-dev/*",
+      "fields": [
+        {"name": "flux_fill_image", "type": "image", "required": true},
+        {"name": "flux_fill_mask", "type": "image", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/flux/model_training/lora/FLUX.1-Fill-dev.sh",
   "train_script": "examples/flux/model_training/train.py",
   "defaults": {
@@ -59,7 +70,7 @@
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
     "use_gradient_checkpointing": true,
-    "data_file_keys": "image,flux_fill_image,flux_fill_mask",
+    "data_file_keys": "image,video,audio,edit_image,flux_fill_image,flux_fill_mask",
     "align_to_opensource_format": true
   },
   "stages": [

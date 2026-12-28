@@ -2,6 +2,18 @@
   "family": "qwen_image",
   "name": "Qwen-Image-Layered",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "image_control",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image-Layered/*",
+      "fields": [
+        {"name": "image", "multiple": true},
+        {"name": "layer_num", "type": "number", "required": true},
+        {"name": "layer_input_image", "type": "image", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/qwen_image/model_training/lora/Qwen-Image-Layered.sh",
   "train_script": "examples/qwen_image/model_training/train.py",
   "defaults": {
@@ -50,7 +62,7 @@
     "find_unused_parameters": true,
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
-    "data_file_keys": "image,layer_input_image",
+    "data_file_keys": "image,video,audio,edit_image,layer_input_image",
     "use_gradient_checkpointing": true
   },
   "stages": [

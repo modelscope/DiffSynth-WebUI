@@ -2,6 +2,14 @@
   "family": "wanvideo",
   "name": "LongCat-Video",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "text_to_video",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "wanvideo/LongCat-Video/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/wanvideo/model_training/lora/LongCat-Video.sh",
   "train_script": "examples/wanvideo/model_training/train.py",
   "defaults": {

@@ -2,6 +2,23 @@
   "family": "qwen_image",
   "name": "Qwen-Image",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image/*",
+      "fields": []
+    },
+    {
+      "template": "image_control",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image-EliGen/*",
+      "fields": [
+        {"name": "eligen_entity_masks", "type": "image", "required": true, "multiple": true},
+        {"name": "eligen_entity_prompts", "type": "json", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/qwen_image/model_training/lora/Qwen-Image.sh",
   "train_script": "examples/qwen_image/model_training/train.py",
   "defaults": {
@@ -51,7 +68,7 @@
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
     "use_gradient_checkpointing": true,
-    "data_file_keys": "image,video,audio,edit_image"
+    "data_file_keys": "image,video,audio,edit_image,eligen_entity_masks"
   },
   "stages": [
     {}

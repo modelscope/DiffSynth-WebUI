@@ -1,9 +1,9 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
 
-from diffsynth_webui import artifacts
+from diffsynth_webui.training import artifacts
 
 
 class LossCsvTests(unittest.TestCase):
@@ -11,8 +11,7 @@ class LossCsvTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             (output / "loss.csv").write_text(text, encoding="utf-8")
-            with patch.object(artifacts, "_output_dir", return_value=output):
-                return artifacts.read_loss("task")
+            return artifacts._loss(SimpleNamespace(output_path=output))
 
     def test_bad_rows_do_not_hide_later_steps(self):
         data = (

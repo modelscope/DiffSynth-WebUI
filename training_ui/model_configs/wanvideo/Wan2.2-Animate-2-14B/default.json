@@ -2,6 +2,18 @@
   "family": "wanvideo",
   "name": "Wan2.2-Animate-2-14B",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "video_control",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "wanvideo/Wan2.2-Animate-2-14B/*",
+      "fields": [
+        {"name": "animate2_prompt_ref", "type": "text", "required": true},
+        {"name": "animate2_reference_image", "type": "image", "required": true},
+        {"name": "animate2_reference_video", "type": "video", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/wanvideo/model_training/lora/Wan2.2-Animate-2-14B.sh",
   "train_script": "examples/wanvideo/model_training/train.py",
   "defaults": {
@@ -59,7 +71,7 @@
     "find_unused_parameters": false,
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
-    "data_file_keys": "video,animate2_reference_image,animate2_reference_video",
+    "data_file_keys": "image,video,audio,edit_image,animate2_reference_image,animate2_reference_video",
     "use_gradient_checkpointing": true
   },
   "stages": [

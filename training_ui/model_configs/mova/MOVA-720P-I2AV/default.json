@@ -2,6 +2,17 @@
   "family": "mova",
   "name": "MOVA-720P-I2AV",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "audio_video",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "mova/MOVA-720P-I2AV/*",
+      "fields": [
+        {"name": "input_audio", "type": "audio", "required": true},
+        {"name": "frame_rate", "type": "number"}
+      ]
+    }
+  ],
   "source_script": "examples/mova/model_training/lora/MOVA-720P-I2AV.sh",
   "train_script": "examples/mova/model_training/train.py",
   "defaults": {
@@ -84,7 +95,7 @@
     "find_unused_parameters": false,
     "remove_prefix_in_ckpt": "pipe.video_dit.",
     "lora_base_model": "video_dit",
-    "data_file_keys": "video,input_audio",
+    "data_file_keys": "image,video,audio,edit_image,input_audio",
     "use_gradient_checkpointing": true
   },
   "stages": [

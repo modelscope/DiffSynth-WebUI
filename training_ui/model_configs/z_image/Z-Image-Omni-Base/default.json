@@ -2,6 +2,30 @@
   "family": "z_image",
   "name": "Z-Image-Omni-Base",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "z_image/Z-Image-Omni-Base/*",
+      "fields": []
+    },
+    {
+      "template": "image_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image-Edit/*",
+      "fields": [
+        {"name": "edit_image", "type": "image", "required": true}
+      ]
+    },
+    {
+      "template": "multi_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image-Edit-2511/*",
+      "fields": [
+        {"name": "edit_image", "type": "image", "required": true, "multiple": true}
+      ]
+    }
+  ],
   "source_script": "examples/z_image/model_training/lora/Z-Image-Omni-Base.sh",
   "train_script": "examples/z_image/model_training/train.py",
   "defaults": {

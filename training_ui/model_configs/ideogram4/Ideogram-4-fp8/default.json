@@ -2,6 +2,14 @@
   "family": "ideogram4",
   "name": "Ideogram-4-fp8",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "ideogram4/Ideogram-4-fp8/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/ideogram4/model_training/lora/Ideogram-4-fp8.sh",
   "train_script": "examples/ideogram4/model_training/train.py",
   "defaults": {

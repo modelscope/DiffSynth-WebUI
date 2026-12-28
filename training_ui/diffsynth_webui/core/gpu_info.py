@@ -1,27 +1,25 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
-import os
-from typing import Any, Dict, List
+from typing import Any
 
 
-def _run(cmd: List[str], timeout: float = 3.0) -> str:
+def _run(cmd: list[str], timeout: float = 3.0) -> str:
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-        if result.returncode == 0:
-            return result.stdout
-    except Exception:
-        pass
-    return ""
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return ""
+    return result.stdout if result.returncode == 0 else ""
 
 
-def _nvidia_gpus() -> List[Dict[str, Any]]:
+def _nvidia_gpus() -> list[dict[str, Any]]:
     if not shutil.which("nvidia-smi"):
         return []
     query = "index,uuid,name,memory.total,memory.used,memory.free,utilization.gpu,temperature.gpu"
     output = _run(["nvidia-smi", f"--query-gpu={query}", "--format=csv,noheader,nounits"])
-    gpus: List[Dict[str, Any]] = []
+    gpus: list[dict[str, Any]] = []
     for line in output.strip().splitlines():
         parts = [part.strip() for part in line.split(",")]
         if len(parts) < 8:
@@ -42,7 +40,7 @@ def _nvidia_gpus() -> List[Dict[str, Any]]:
     return gpus
 
 
-def _visible_devices() -> List[str] | None:
+def _visible_devices() -> list[str] | None:
     value = os.environ.get("CUDA_VISIBLE_DEVICES")
     if value is None:
         return None
@@ -62,7 +60,7 @@ def resolve_gpu_device(index: int) -> str:
     return str(index) if devices is None else devices[index]
 
 
-def _nvidia_gpu_by_token(token: str, nvidia_gpus: List[Dict[str, Any]]) -> Dict[str, Any] | None:
+def _nvidia_gpu_by_token(token: str, nvidia_gpus: list[dict[str, Any]]) -> dict[str, Any] | None:
     for gpu in nvidia_gpus:
         if token.isdigit() and gpu["index"] == int(token):
             return gpu
@@ -71,7 +69,7 @@ def _nvidia_gpu_by_token(token: str, nvidia_gpus: List[Dict[str, Any]]) -> Dict[
     return None
 
 
-def get_gpus() -> List[Dict[str, Any]]:
+def get_gpus() -> list[dict[str, Any]]:
     nvidia_gpus = _nvidia_gpus()
     devices = _visible_devices()
     if devices is not None:
@@ -85,7 +83,7 @@ def get_gpus() -> List[Dict[str, Any]]:
     try:
         import torch
         if torch.cuda.is_available():
-            result: List[Dict[str, Any]] = []
+            result: list[dict[str, Any]] = []
             for index in range(torch.cuda.device_count()):
                 props = torch.cuda.get_device_properties(index)
                 telemetry = next((gpu for gpu in nvidia_gpus if gpu["index"] == index), None)
