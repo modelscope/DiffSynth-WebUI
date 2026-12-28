@@ -2,6 +2,14 @@
   "family": "anima",
   "name": "anima-preview",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "anima/anima-preview/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/anima/model_training/lora/anima-preview.sh",
   "train_script": "examples/anima/model_training/train.py",
   "defaults": {

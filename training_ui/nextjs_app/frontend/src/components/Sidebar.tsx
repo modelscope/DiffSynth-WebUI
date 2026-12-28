@@ -64,10 +64,10 @@ export function Sidebar() {
   const pathname = usePathname() || "";
 
   return (
-    <aside className="flex h-full w-60 shrink-0 flex-col border-r border-slate-800 bg-slate-950 p-4">
+    <aside className="flex h-full w-60 shrink-0 flex-col border-r border-slate-800 bg-slate-950 p-4 max-sm:w-14 max-sm:px-1.5">
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-14 shrink-0 items-center justify-center overflow-hidden">
+          <div className="flex h-8 w-14 max-sm:w-10 shrink-0 items-center justify-center overflow-hidden">
             <Image
               src={LOGO_SRC}
               alt="ModelScope Logo"
@@ -78,7 +78,7 @@ export function Sidebar() {
             />
           </div>
           <div>
-            <div className="text-base font-semibold leading-tight text-white">DiffSynth-WebUI</div>
+            <div className="text-base font-semibold leading-tight text-white max-sm:hidden">DiffSynth-WebUI</div>
           </div>
         </div>
       </div>
@@ -90,6 +90,7 @@ export function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
+              title={item.label}
               className={
                 "flex items-center gap-2.5 rounded-md border px-3 py-2 text-base transition-colors " +
                 (active
@@ -98,7 +99,7 @@ export function Sidebar() {
               }
             >
               <Icon name={item.icon} />
-              <span>{item.label}</span>
+              <span className="max-sm:sr-only">{item.label}</span>
             </Link>
           );
         })}

@@ -2,6 +2,16 @@
   "family": "qwen_image",
   "name": "FireRed-Image-Edit-1.1",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "multi_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/FireRed-Image-Edit-1.1/*",
+      "fields": [
+        {"name": "edit_image", "type": "image", "required": true, "multiple": true}
+      ]
+    }
+  ],
   "source_script": "examples/qwen_image/model_training/lora/FireRed-Image-Edit-1.1.sh",
   "train_script": "examples/qwen_image/model_training/train.py",
   "defaults": {
@@ -50,7 +60,7 @@
     "find_unused_parameters": true,
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
-    "data_file_keys": "image,edit_image",
+    "data_file_keys": "image,video,audio,edit_image",
     "use_gradient_checkpointing": true
   },
   "stages": [

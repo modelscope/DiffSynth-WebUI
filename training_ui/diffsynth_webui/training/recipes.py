@@ -3,10 +3,10 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-
-MODEL_CONFIG_ROOT = Path(__file__).resolve().parents[1] / "model_configs"
+MODEL_CONFIG_ROOT = Path(__file__).resolve().parents[2] / "model_configs"
+BASE_DATA_FILE_KEYS = "image,video,audio,edit_image"
 
 PIPELINE_MODULES = {
     "AceStepPipeline": "diffsynth.pipelines.ace_step",
@@ -73,8 +73,8 @@ def _field_label(name: str) -> str:
 
 
 def apply_model_config_overrides(
-    model_configs: List[Dict[str, Any]], overrides: Optional[List[Dict[str, Any]]]
-) -> List[Dict[str, Any]]:
+    model_configs: list[dict[str, Any]], overrides: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
     for entry in model_configs:
         model_config = entry.get("$model_config")
         if not isinstance(model_config, dict):
@@ -87,19 +87,19 @@ def apply_model_config_overrides(
     return model_configs
 
 
-def resolve_model_profile(name: Any) -> Dict[str, Any]:
+def resolve_model_profile(name: Any) -> dict[str, Any]:
     return MODEL_PROFILES.get(str(name or ""), {})
 
 
 def build_sampling_model_configs(
-    model_paths: List[Dict[str, Any]],
-    model_profile: Optional[Dict[str, Any]] = None,
-    overrides: Optional[List[Dict[str, Any]]] = None,
-) -> List[Dict[str, Any]]:
+    model_paths: list[dict[str, Any]],
+    model_profile: dict[str, Any] | None = None,
+    overrides: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     model_profile = model_profile or {}
-    model_configs: List[Dict[str, Any]] = []
+    model_configs: list[dict[str, Any]] = []
     for item in model_paths:
-        config: Dict[str, Any] = {}
+        config: dict[str, Any] = {}
         if item.get("local_path"):
             config["path"] = item["local_path"]
         elif item.get("model_id"):
@@ -117,8 +117,8 @@ def build_sampling_model_configs(
 
 
 def rebuild_sampling_model_configs(
-    pipeline: Dict[str, Any], model_paths: List[Dict[str, Any]]
-) -> List[Dict[str, Any]]:
+    pipeline: dict[str, Any], model_paths: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     model_profile = resolve_model_profile(pipeline.get("model_profile"))
     overrides = pipeline.get("model_config_overrides")
     compact_models = pipeline.get("models")
@@ -138,7 +138,7 @@ def rebuild_sampling_model_configs(
     return build_sampling_model_configs(merged, model_profile, overrides)
 
 
-def _normalize_sampling(data: Dict[str, Any], defaults: Dict[str, Any], training_args: Dict[str, Any]) -> Dict[str, Any]:
+def _normalize_sampling(data: dict[str, Any], defaults: dict[str, Any], training_args: dict[str, Any]) -> dict[str, Any]:
     sampling = dict(data.get("sampling") or {})
     if not sampling:
         return {}
@@ -206,7 +206,6 @@ class ModelPath:
     local_path: str = ""
     fp8: bool = False
     nf4: bool = False
-    quant_method: str = ""
     exclude_modules: str = ""
 
 
@@ -223,34 +222,37 @@ class ModelRecipe:
     lora_base_model: str = "dit"
     remove_prefix: str = "pipe.dit."
     default_lora_target: str = ""
-    default_model_paths: List[ModelPath] = field(default_factory=list)
-    extra_defaults: Dict[str, Any] = field(default_factory=dict)
-    default_data_file_keys: str = "image,video,audio,edit_image"
-    extra_inputs_override: Optional[str] = None
-    derived_extra_inputs: List[str] = field(default_factory=list)
-    default_resolution_mode: Optional[str] = None
-    default_max_pixels: Optional[int] = None
-    default_min_pixels: Optional[int] = None
-    default_height: Optional[int] = None
-    default_width: Optional[int] = None
-    default_num_frames: Optional[int] = None
+    default_model_paths: list[ModelPath] = field(default_factory=list)
+    extra_defaults: dict[str, Any] = field(default_factory=dict)
+    default_data_file_keys: str = BASE_DATA_FILE_KEYS
+    extra_inputs_override: str | None = None
+    derived_extra_inputs: list[str] = field(default_factory=list)
+    default_resolution_mode: str | None = None
+    default_max_pixels: int | None = None
+    default_min_pixels: int | None = None
+    default_height: int | None = None
+    default_width: int | None = None
+    default_num_frames: int | None = None
     default_dataset_repeat: int = 1
     default_lr: float = 1e-4
     default_epochs: int = 1
     default_lora_rank: int = 32
     default_use_gradient_checkpointing: bool = False
     default_optimizer: str = "torch.optim.AdamW"
-    fixed_training_args: Dict[str, Any] = field(default_factory=dict)
+    fixed_training_args: dict[str, Any] = field(default_factory=dict)
     default_enable_custom_lora_target: bool = False
-    default_sample_prompts: List[str] = field(default_factory=list)
-    sampling: Dict[str, Any] = field(default_factory=dict)
-    disable_sections: List[str] = field(default_factory=list)
-    additional_sections: List[str] = field(default_factory=list)
-    training_stages: List[Dict[str, Any]] = field(default_factory=list, repr=False)
-    dataset_repeat_stage_index: Optional[int] = None
-    editable_stage_parameters: List[Dict[str, Any]] = field(default_factory=list)
+    sampling: dict[str, Any] = field(default_factory=dict)
+    dataset_schemas: list[dict[str, Any]] = field(default_factory=list)
+    disable_sections: list[str] = field(default_factory=list)
+    training_stages: list[dict[str, Any]] = field(default_factory=list, repr=False)
+    dataset_repeat_stage_index: int | None = None
+    editable_stage_parameters: list[dict[str, Any]] = field(default_factory=list)
 
-    def resolve_extra_model_config_file(self, config: Dict[str, Any]) -> Optional[str]:
+    @property
+    def default_dataset_schema(self) -> dict[str, Any]:
+        return self.dataset_schemas[0]
+
+    def resolve_extra_model_config_file(self, config: dict[str, Any]) -> str | None:
         value = config.get("extra_model_config_file")
         if value is None:
             value = self.extra_defaults.get("extra_model_config_file")
@@ -262,6 +264,9 @@ class ModelRecipe:
 
 def _load_recipe(path: Path) -> ModelRecipe:
     data = json.loads(path.read_text(encoding="utf-8"))
+    schemas = data.get("dataset_schemas")
+    if not isinstance(schemas, list) or not schemas:
+        raise ValueError(f"{path}: dataset_schemas must be a non-empty list")
     family = str(data["family"])
     name = str(data["name"])
     defaults = data.get("defaults")
@@ -324,11 +329,7 @@ def _load_recipe(path: Path) -> ModelRecipe:
             for key, value in training_args.items()
             if key not in managed_training_args
         },
-        default_data_file_keys=(
-            str(training_args["data_file_keys"])
-            if training_args.get("data_file_keys")
-            else None
-        ),
+        default_data_file_keys=str(training_args.get("data_file_keys") or BASE_DATA_FILE_KEYS),
         extra_inputs_override=(
             None if defaults.get("extra_inputs") is None
             else str(defaults["extra_inputs"])
@@ -369,20 +370,19 @@ def _load_recipe(path: Path) -> ModelRecipe:
             if key in {"gradient_accumulation", "dataset_num_workers", "find_unused_parameters"}
         },
         default_enable_custom_lora_target=bool(defaults["enable_custom_lora_target"]),
-        default_sample_prompts=[str(item) for item in sampling.get("sample_prompts") or []],
         sampling=dict(sampling),
+        dataset_schemas=schemas,
         disable_sections=["resolution"] if generation_type == "audio" else [],
-        additional_sections=["num_frames"] if defaults.get("num_frames") is not None else [],
         training_stages=runtime_stages,
         dataset_repeat_stage_index=dataset_repeat_stage_index,
         editable_stage_parameters=editable_stage_parameters,
     )
 
 
-def _load_all() -> Dict[str, ModelRecipe]:
+def _load_all() -> dict[str, ModelRecipe]:
     recipes = [_load_recipe(path) for path in MODEL_CONFIG_ROOT.glob("*/*/default.json")]
     recipes.sort(key=lambda item: (item.family.casefold(), item.name.casefold()))
-    result: Dict[str, ModelRecipe] = {}
+    result: dict[str, ModelRecipe] = {}
     for recipe in recipes:
         if recipe.name in result:
             raise ValueError(f"Duplicate model config name: {recipe.name}")
@@ -393,10 +393,6 @@ def _load_all() -> Dict[str, ModelRecipe]:
 
 
 MODEL_RECIPES = _load_all()
-
-
-def list_recipes() -> List[str]:
-    return list(MODEL_RECIPES.keys())
 
 
 def get_recipe(name: str) -> ModelRecipe:

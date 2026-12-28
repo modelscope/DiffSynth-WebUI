@@ -2,6 +2,14 @@
   "family": "stable_diffusion_xl",
   "name": "stable-diffusion-xl-base-1.0",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "stable_diffusion_xl/stable-diffusion-xl-base-1.0/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/stable_diffusion_xl/model_training/lora/stable-diffusion-xl-base-1.0.sh",
   "train_script": "examples/stable_diffusion_xl/model_training/train.py",
   "defaults": {

@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { api } from "@/lib/api";
-import { apiUrl } from "@/lib/basePath";
+import { TaskActions } from "@/features/tasks/TaskActions";
+import { ApiError } from "@/lib/api";
+import { usePolling } from "@/lib/usePolling";
+import { isActiveTask, taskApi, type TaskFile, type TaskSample } from "@/features/tasks/api";
 import { formatDateTime, formatShellCommand } from "@/lib/format";
 import {
+  BackToList,
   Button,
   Card,
   EmptyState,
@@ -15,23 +17,6 @@ import {
   Tabs,
 } from "@/components/ui";
 import { LossChart } from "@/components/LossChart";
-
-const WEIGHT_EXTENSIONS = new Set([
-  ".safetensors", ".pt", ".pth", ".bin", ".ckpt", ".onnx", ".gguf", ".pkl", ".pickle",
-]);
-const TEXT_EXTENSIONS = new Set([
-  ".txt", ".log", ".json", ".jsonl", ".csv", ".tsv", ".yaml", ".yml", ".md",
-  ".py", ".sh", ".toml", ".ini", ".cfg", ".xml", ".html", ".htm",
-]);
-const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"]);
-const VIDEO_EXTENSIONS = new Set([".mp4", ".webm", ".mov", ".mkv", ".avi"]);
-const AUDIO_EXTENSIONS = new Set([".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aac"]);
-
-function fileExtension(path: string) {
-  const name = path.toLowerCase();
-  const index = name.lastIndexOf(".");
-  return index >= 0 ? name.slice(index) : "";
-}
 
 function formatFileSize(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) return "-";
@@ -48,108 +33,57 @@ export default function TaskDetailPage() {
   const taskId = params.id;
 
   const [tab, setTab] = useState<"overview" | "log" | "files" | "config">("overview");
-  const [task, setTask] = useState<any>(null);
-  const [log, setLog] = useState<string>("");
-  const [samples, setSamples] = useState<any[]>([]);
-  const [checkpoints, setCheckpoints] = useState<any[]>([]);
-  const [files, setFiles] = useState<any[]>([]);
-  const [loss, setLoss] = useState<any[]>([]);
-  const [samplingStatus, setSamplingStatus] = useState<any>({ status: "not_started" });
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const [msg, setMsg] = useState("");
-  const [previewFile, setPreviewFile] = useState<any>(null);
-  const [previewText, setPreviewText] = useState("");
-  const [previewError, setPreviewError] = useState("");
-  const [previewLoading, setPreviewLoading] = useState(false);
-
-  async function openFilePreview(file: any) {
-    setPreviewFile(file);
-    setPreviewText("");
-    setPreviewError("");
-    const extension = fileExtension(file.rel_path);
-    if (!TEXT_EXTENSIONS.has(extension)) return;
-    setPreviewLoading(true);
+  const [actionError, setActionError] = useState("");
+  const [log, setLog] = useState("");
+  const [logRefresh, setLogRefresh] = useState(0);
+  const load = useCallback(async () => {
     try {
-      const response = await fetch(
-        apiUrl(`/api/tasks/${taskId}/artifact?path=${encodeURIComponent(file.rel_path)}`),
-        { cache: "no-store" },
-      );
-      if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
-      setPreviewText(await response.text());
-    } catch (error: any) {
-      setPreviewError(error.message || "Failed to load preview");
-    } finally {
-      setPreviewLoading(false);
+      return await taskApi.overview(taskId);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
     }
-  }
-
-  async function reloadCore() {
-    try {
-      const j = await api.getTask(taskId);
-      setTask(j);
-      const l = await api.taskLog(taskId);
-      setLog(l);
-    } catch (e: any) {
-      setMsg(e.message);
-    }
-  }
-
-  async function reloadArtifacts() {
-    const [s, sampling, c, f, ls] = await Promise.all([
-      api.taskSamples(taskId).catch(() => null),
-      api.taskSamplingStatus(taskId).catch(() => null),
-      api.taskCheckpoints(taskId).catch(() => null),
-      (async () => {
-        try {
-          const separator = apiUrl(`/api/tasks/${taskId}/files`).includes("?") ? "&" : "?";
-          const r = await fetch(
-            `${apiUrl(`/api/tasks/${taskId}/files`)}${separator}_ts=${Date.now()}`,
-            { cache: "no-store" },
-          );
-          if (!r.ok) return null;
-          return r.json();
-        } catch {
-          return null;
-        }
-      })(),
-      api.taskLoss(taskId).catch(() => null),
-    ]);
-    if (s) setSamples(s.samples || []);
-    if (sampling) setSamplingStatus(sampling);
-    if (c) setCheckpoints(c.checkpoints || []);
-    if (f) setFiles((f as any).files || []);
-    if (ls) setLoss(ls.series || []);
-  }
-
-  useEffect(() => {
-    reloadCore();
-    reloadArtifacts();
   }, [taskId]);
+  const { data: overview, error, reload } = usePolling(load, (data) =>
+    autoRefresh && data !== null && (!data || isActiveTask(data.task.status)) ? 2500 : 0,
+  );
+  const task = overview?.task.id === taskId ? overview.task : undefined;
+  const msg = actionError || error;
+  const [previewFile, setPreviewFile] = useState<TaskFile | null>(null);
 
+  const logFile = overview?.files.find((file) => file.rel_path === "train.log");
   useEffect(() => {
-    if (!autoRefresh) return;
-    const timer = setInterval(() => {
-      reloadCore();
-      reloadArtifacts();
-    }, 2500);
-    return () => clearInterval(timer);
-  }, [autoRefresh, taskId]);
+    if (tab !== "log" || !task) return;
+    let current = true;
+    taskApi.taskLog(taskId)
+      .then((text) => { if (current) setLog(text); })
+      .catch((error) => { if (current) setLog(String(error)); });
+    return () => { current = false; };
+  }, [tab, taskId, task?.id, task?.latest_run?.id, logFile?.mtime, logFile?.size, logRefresh]);
 
-  if (!task) {
+  if (!task || !overview) {
     return (
       <div className="p-3 text-slate-400 sm:p-4 lg:p-6">
-        Loading... {msg && <div className="text-red-400 mt-2">{msg}</div>}
+        <BackToList href="/tasks" />
+        {overview === null ? "Task not found." : msg || "Loading..."}
       </div>
     );
   }
 
-  const cmd = (task.command || []) as string[];
-  const runConfig = task.latest_run?.config || task.config;
+  const { files, samples, series: loss } = overview;
+  const checkpoints = files.filter((file) => file.checkpoint);
+  const cmd = task.command;
+  const run = task.latest_run;
+  const runConfig = run?.config || task.config;
+  const samplingStatus = run?.sampling_status || "not_started";
+  const samplingActive = samplingStatus === "running" || samplingStatus === "queued";
   const shellCmd = formatShellCommand(cmd);
   const latestLoss = loss.length > 0 ? loss[loss.length - 1] : null;
 
   return (
     <div className="mx-auto w-full max-w-screen-2xl p-3 sm:p-4 lg:p-6">
+      <BackToList href="/tasks" />
       <PageHeader
         title={task.name}
         subtitle={
@@ -169,52 +103,23 @@ export default function TaskDetailPage() {
               />
               Auto Refresh
             </label>
-            {!autoRefresh && (
+            {(tab === "log" || !autoRefresh || !isActiveTask(task.status)) && (
               <Button
                 variant="outline"
                 onClick={() => {
-                  reloadCore();
-                  reloadArtifacts();
+                  if (tab === "log") setLogRefresh((value) => value + 1);
+                  void reload();
                 }}
               >
                 Refresh
               </Button>
             )}
-            {!["running", "preparing", "sampling"].includes(task.status) && (
-              <>
-                <Link href={`/tasks/new?edit=${encodeURIComponent(task.id)}`}>
-                  <Button variant="outline">Edit</Button>
-                </Link>
-                <Button
-                  onClick={async () => {
-                    await api.startTask(task.id);
-                    reloadCore();
-                  }}
-                >
-                  Start
-                </Button>
-              </>
-            )}
-            {["running", "preparing", "sampling"].includes(task.status) && (
-              <Button
-                variant="danger"
-                onClick={async () => {
-                  await api.stopTask(task.id);
-                  reloadCore();
-                }}
-              >
-                Stop
-              </Button>
-            )}
-            <Link href="/tasks">
-              <Button variant="ghost" size="sm">
-                ← Back to List
-              </Button>
-            </Link>
+            <TaskActions task={task} reload={reload} onError={setActionError} />
           </>
         }
       />
 
+      {msg && <div role="alert" className="mb-3 text-sm text-red-400">{msg}</div>}
       <Tabs
         tabs={[
           { key: "overview", label: "Overview" },
@@ -223,7 +128,7 @@ export default function TaskDetailPage() {
           { key: "config", label: "Config & Command" },
         ]}
         active={tab}
-        onChange={(k) => setTab(k as any)}
+        onChange={(k) => setTab(k as typeof tab)}
       />
 
       {task.status === "unknown" && (
@@ -243,12 +148,12 @@ export default function TaskDetailPage() {
                   : undefined
               }
             >
-              <LossChart data={loss.map((p: any) => ({ step: p.step, loss: p.loss }))} />
+              <LossChart data={loss} />
             </Card>
             <Card title="Output Summary">
               <MetricRow label="Checkpoints" value={checkpoints.length} />
               <MetricRow label="Final Samples" value={samples.length} />
-              <MetricRow label="Other Files" value={files.length} />
+              <MetricRow label="Output Files" value={files.length} />
               <div className="mt-3 text-[11px] text-slate-400 space-y-1">
                 <div>
                   <span className="text-slate-400">output_path:</span>{" "}
@@ -272,9 +177,7 @@ export default function TaskDetailPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() =>
-                  api.taskCheckpoints(taskId).then((r) => setCheckpoints(r.checkpoints || []))
-                }
+                onClick={reload}
               >
                 Refresh
               </Button>
@@ -303,9 +206,7 @@ export default function TaskDetailPage() {
                       </td>
                       <td>
                         <a
-                          href={apiUrl(
-                            `/api/tasks/${taskId}/artifact?path=${encodeURIComponent(c.rel_path)}&download=true`,
-                          )}
+                          href={taskApi.artifactURL(taskId, c.rel_path, true)}
                           download={c.rel_path.split("/").pop()}
                         >
                           <Button variant="outline" size="sm">
@@ -323,29 +224,29 @@ export default function TaskDetailPage() {
           <Card
             title={`Final Sampling`}
             subtitle={
-              samplingStatus.checkpoint
-                ? `Using ${String(samplingStatus.checkpoint).split("/").pop()}`
+              run?.sampling_checkpoint
+                ? `Using ${String(run?.sampling_checkpoint).split("/").pop()}`
                 : "Samples with the final .safetensors file and test prompts after training"
             }
-            actions={<SamplingState status={samplingStatus.status} />}
+            actions={<SamplingState status={samplingStatus} />}
           >
-            {samplingStatus.status === "failed" && (
+            {samplingStatus === "failed" && (
               <div className="mb-3 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                {samplingStatus.message || "Final sampling failed. Check the logs under final_samples."}
+                {run?.sampling_message || "Final sampling failed. Check the logs under final_samples."}
               </div>
             )}
             {samples.length === 0 ? (
               <EmptyState
                 title={
-                  samplingStatus.status === "running" || samplingStatus.status === "queued"
+                  samplingActive
                     ? "Generating final samples"
                     : "No final samples"
                 }
                 hint={
-                  samplingStatus.status === "running" || samplingStatus.status === "queued"
-                    ? samplingStatus.current
-                      ? `Generating prompt ${samplingStatus.current} / ${samplingStatus.total || 0}`
-                      : `Sampling queued for ${samplingStatus.total || 0} prompts`
+                  samplingActive
+                    ? run?.sampling_current
+                      ? `Generating prompt ${run?.sampling_current} / ${run?.sampling_total || 0}`
+                      : `Sampling queued for ${run?.sampling_total || 0} prompts`
                     : undefined
                 }
               />
@@ -387,7 +288,7 @@ export default function TaskDetailPage() {
               </thead>
               <tbody>
                 {files.map((f) => {
-                  const weightFile = WEIGHT_EXTENSIONS.has(fileExtension(f.rel_path));
+                  const weightFile = f.preview === "download";
                   return (
                     <tr key={f.rel_path}>
                       <td className="text-slate-200 mono text-xs">{f.rel_path}</td>
@@ -397,14 +298,12 @@ export default function TaskDetailPage() {
                       <td>
                         <div className="flex items-center gap-2">
                           {!weightFile && (
-                            <Button variant="outline" size="sm" onClick={() => openFilePreview(f)}>
+                            <Button variant="outline" size="sm" onClick={() => setPreviewFile(f)}>
                               Preview
                             </Button>
                           )}
                           <a
-                            href={apiUrl(
-                              `/api/tasks/${taskId}/artifact?path=${encodeURIComponent(f.rel_path)}&download=true`,
-                            )}
+                            href={taskApi.artifactURL(taskId, f.rel_path, true)}
                           >
                             <Button variant="outline" size="sm">
                               Download
@@ -440,9 +339,6 @@ export default function TaskDetailPage() {
         <ArtifactPreviewModal
           taskId={taskId}
           file={previewFile}
-          text={previewText}
-          loading={previewLoading}
-          error={previewError}
           onClose={() => setPreviewFile(null)}
         />
       )}
@@ -450,23 +346,42 @@ export default function TaskDetailPage() {
   );
 }
 
+function TextPreview({ src }: { src: string }) {
+  const [text, setText] = useState<string>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(src, { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const body = await response.text();
+        if (!response.ok) throw new Error(`${response.status} ${body}`);
+        setText(body);
+      })
+      .catch((reason) => {
+        if (!controller.signal.aborted) setError(reason.message || "Failed to load preview");
+      });
+    return () => controller.abort();
+  }, [src]);
+
+  if (error) return <div className="text-sm text-red-400">{error}</div>;
+  if (text === undefined) return <div className="text-sm text-slate-400">Loading preview...</div>;
+  return (
+    <pre className="h-full w-full overflow-auto whitespace-pre-wrap break-words rounded bg-black/50 p-4 text-xs text-slate-200 mono">
+      {text}
+    </pre>
+  );
+}
+
 function ArtifactPreviewModal({
   taskId,
   file,
-  text,
-  loading,
-  error,
   onClose,
 }: {
   taskId: string;
-  file: any;
-  text: string;
-  loading: boolean;
-  error: string;
+  file: TaskFile;
   onClose: () => void;
 }) {
-  const extension = fileExtension(file.rel_path);
-  const src = apiUrl(`/api/tasks/${taskId}/artifact?path=${encodeURIComponent(file.rel_path)}`);
+  const src = taskApi.artifactURL(taskId, file.rel_path);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6" onClick={onClose}>
       <div
@@ -478,24 +393,18 @@ function ArtifactPreviewModal({
           <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
         </div>
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-black/35 p-4">
-          {loading ? (
-            <div className="text-sm text-slate-400">Loading preview...</div>
-          ) : error ? (
-            <div className="text-sm text-red-400">{error}</div>
-          ) : TEXT_EXTENSIONS.has(extension) ? (
-            <pre className="h-full w-full overflow-auto whitespace-pre-wrap break-words rounded bg-black/50 p-4 text-xs text-slate-200 mono">
-              {text}
-            </pre>
-          ) : IMAGE_EXTENSIONS.has(extension) ? (
+          {file.preview === "text" ? (
+            <TextPreview key={src} src={src} />
+          ) : file.preview === "image" ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={src} alt={file.rel_path} className="max-h-full max-w-full object-contain" />
             </>
-          ) : VIDEO_EXTENSIONS.has(extension) ? (
+          ) : file.preview === "video" ? (
             <video src={src} className="max-h-full max-w-full" controls preload="metadata" />
-          ) : AUDIO_EXTENSIONS.has(extension) ? (
+          ) : file.preview === "audio" ? (
             <audio src={src} className="w-full max-w-2xl" controls preload="metadata" />
-          ) : extension === ".pdf" ? (
+          ) : file.preview === "pdf" ? (
             <iframe src={src} title={file.rel_path} className="h-full w-full bg-white" />
           ) : (
             <iframe src={src} title={file.rel_path} className="h-full w-full bg-white" sandbox="" />
@@ -541,10 +450,8 @@ function SamplingState({ status }: { status: string }) {
   );
 }
 
-function SamplePreview({ taskId, sample }: { taskId: string; sample: any }) {
-  const src = apiUrl(
-    `/api/tasks/${taskId}/artifact?path=${encodeURIComponent(sample.rel_path)}`,
-  );
+function SamplePreview({ taskId, sample }: { taskId: string; sample: TaskSample }) {
+  const src = taskApi.artifactURL(taskId, sample.rel_path);
   return (
     <div className="overflow-hidden rounded-lg border border-slate-800 bg-slate-900/40">
       {sample.kind === "video" ? (

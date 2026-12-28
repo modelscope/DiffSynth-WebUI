@@ -2,6 +2,21 @@
   "family": "ace_step",
   "name": "Ace-Step1.5",
   "generation_type": "audio",
+  "dataset_schemas": [
+    {
+      "template": "music",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "ace_step/Ace-Step1.5/*",
+      "fields": [
+        {"name": "lyrics", "type": "text", "required": false},
+        {"name": "bpm", "type": "number"},
+        {"name": "keyscale", "type": "text"},
+        {"name": "timesignature", "type": "text"},
+        {"name": "vocal_language", "type": "text"},
+        {"name": "duration", "type": "number"}
+      ]
+    }
+  ],
   "source_script": "examples/ace_step/model_training/lora/Ace-Step1.5.sh",
   "train_script": "examples/ace_step/model_training/train.py",
   "defaults": {
