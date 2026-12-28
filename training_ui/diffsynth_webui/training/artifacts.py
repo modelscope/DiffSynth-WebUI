@@ -112,7 +112,7 @@ def _loss(task):
 def _read_series(path: Path, mtime_ns: int, size: int):
     # The stat fields invalidate the cache when the trainer appends more points.
     series = []
-    with path.open("r", encoding="utf-8") as stream:
+    with path.open("r", encoding="utf-8-sig") as stream:
         for row in csv.DictReader(stream):
             if row.get("key") != "loss":
                 continue
