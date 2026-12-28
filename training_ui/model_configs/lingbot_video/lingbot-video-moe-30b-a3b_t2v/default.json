@@ -2,6 +2,14 @@
   "family": "lingbot_video",
   "name": "lingbot-video-moe-30b-a3b_t2v",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "text_to_video",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "lingbot_video/lingbot-video-moe-30b-a3b_t2v/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/lingbot_video/model_training/lora/lingbot-video-moe-30b-a3b_t2v.sh",
   "train_script": "examples/lingbot_video/model_training/train.py",
   "defaults": {

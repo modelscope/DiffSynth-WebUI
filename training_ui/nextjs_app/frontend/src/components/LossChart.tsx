@@ -1,8 +1,7 @@
 "use client";
 
 import React from "react";
-
-type Point = { step: number; loss: number };
+import type { LossPoint as Point } from "@/features/tasks/api";
 
 export function LossChart({
   data,

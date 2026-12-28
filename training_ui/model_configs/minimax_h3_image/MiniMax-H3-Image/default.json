@@ -2,6 +2,30 @@
   "family": "minimax_h3_image",
   "name": "MiniMax-H3-Image",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "minimax_h3_image/MiniMax-H3-Image/*",
+      "fields": []
+    },
+    {
+      "template": "image_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image-Edit/*",
+      "fields": [
+        {"name": "edit_image", "type": "image", "required": true}
+      ]
+    },
+    {
+      "template": "multi_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image-Edit-2511/*",
+      "fields": [
+        {"name": "edit_image", "type": "image", "required": true, "multiple": true}
+      ]
+    }
+  ],
   "source_script": "examples/minimax_h3_image/model_training/lora/MiniMax-H3-Image.sh",
   "train_script": "examples/minimax_h3_image/model_training/train.py",
   "defaults": {
@@ -60,7 +84,7 @@
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
     "use_gradient_checkpointing": true,
-    "data_file_keys": "image,edit_image"
+    "data_file_keys": "image,video,audio,edit_image"
   },
   "stages": [
     {

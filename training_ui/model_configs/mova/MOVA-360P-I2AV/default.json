@@ -2,6 +2,17 @@
   "family": "mova",
   "name": "MOVA-360P-I2AV",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "audio_video",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "mova/MOVA-360P-I2AV/*",
+      "fields": [
+        {"name": "input_audio", "type": "audio", "required": true},
+        {"name": "frame_rate", "type": "number"}
+      ]
+    }
+  ],
   "source_script": "examples/mova/model_training/lora/MOVA-360P-I2AV.sh",
   "train_script": "examples/mova/model_training/train.py",
   "defaults": {

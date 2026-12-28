@@ -3,10 +3,10 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any
 from urllib.parse import urlparse
 
-from . import db
+from ..core import db
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,7 @@ class CaptionModel:
     supports_video: bool
     supports_audio: bool
 
-    def public_dict(self) -> Dict[str, Any]:
+    def public_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "name": self.name,
@@ -43,7 +43,7 @@ def _from_row(row: Any) -> CaptionModel:
     )
 
 
-def _validate(data: Dict[str, Any], *, require_api_key: bool) -> Dict[str, Any]:
+def _validate(data: dict[str, Any], *, require_api_key: bool) -> dict[str, Any]:
     name = str(data.get("name") or "").strip()
     base_url = str(data.get("base_url") or "").strip().rstrip("/")
     api_key = str(data.get("api_key") or "").strip()
@@ -68,7 +68,7 @@ def _validate(data: Dict[str, Any], *, require_api_key: bool) -> Dict[str, Any]:
     }
 
 
-def list_models() -> List[CaptionModel]:
+def list_models() -> list[CaptionModel]:
     with db.settings_conn() as conn:
         rows = conn.execute(
             "SELECT * FROM caption_models ORDER BY rowid"
@@ -84,7 +84,7 @@ def get_model(model_id: str) -> CaptionModel:
     return _from_row(row)
 
 
-def create_model(data: Dict[str, Any]) -> CaptionModel:
+def create_model(data: dict[str, Any]) -> CaptionModel:
     values = _validate(data, require_api_key=True)
     now = datetime.now().isoformat(timespec="seconds")
     record_id = uuid.uuid4().hex
@@ -100,7 +100,7 @@ def create_model(data: Dict[str, Any]) -> CaptionModel:
     return get_model(record_id)
 
 
-def update_model(model_id: str, data: Dict[str, Any]) -> CaptionModel:
+def update_model(model_id: str, data: dict[str, Any]) -> CaptionModel:
     current = get_model(model_id)
     values = _validate(data, require_api_key=False)
     if not values["api_key"]:

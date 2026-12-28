@@ -2,6 +2,14 @@
   "family": "ideogram4_6",
   "name": "Ideogram-4.6-dev-nf4",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "ideogram4/Ideogram-4-fp8/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/ideogram4_6/model_training/lora/Ideogram-4.6-dev-nf4.sh",
   "train_script": "examples/ideogram4_6/model_training/train.py",
   "defaults": {
@@ -51,7 +59,7 @@
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
     "use_gradient_checkpointing": true,
-    "data_file_keys": "image"
+    "data_file_keys": "image,video,audio,edit_image"
   },
   "stages": [
     {}
@@ -87,9 +95,6 @@
           "tokenizer/"
         ]
       }
-    },
-    "sample_prompts": [
-      "{\"high_level_description\": \"A close-up photograph of a corgi under pink cherry blossoms.\"}"
-    ]
+    }
   }
 }
