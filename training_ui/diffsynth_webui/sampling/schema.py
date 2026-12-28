@@ -4,17 +4,29 @@ import json
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
+
+
+def sampling_requests(config_data: dict[str, Any]) -> list[dict[str, Any]]:
+    requests = []
+    for value in config_data.get("samples") or []:
+        if isinstance(value, dict) and (prompt := str(value.get("prompt") or "").strip()):
+            requests.append({**value, "prompt": prompt})
+    return requests
+
+
+def sample_stem(index: int) -> str:
+    return f"sample_{index:03d}"
 
 
 @dataclass(frozen=True)
 class SampleRequest:
     prompt: str
-    inputs: Dict[str, Any]
+    inputs: dict[str, Any]
     output: str
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "SampleRequest":
+    def from_dict(cls, data: dict[str, Any]) -> SampleRequest:
         prompt = str(data.get("prompt") or "").strip()
         output = str(data.get("output") or "").strip()
         inputs = data.get("inputs") or {}
@@ -31,15 +43,15 @@ class SampleRequest:
 class SamplingConfig:
     run_id: str
     model_type: str
-    pipeline: Dict[str, Any]
-    input_schema: List[Dict[str, Any]]
+    pipeline: dict[str, Any]
+    input_schema: list[dict[str, Any]]
     checkpoint: str
     output_dir: str
-    samples: List[SampleRequest]
+    samples: list[SampleRequest]
     extra_model_config_file: str | None = None
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "SamplingConfig":
+    def from_dict(cls, data: dict[str, Any]) -> SamplingConfig:
         required = ("run_id", "model_type", "checkpoint", "output_dir")
         values = {key: str(data.get(key) or "").strip() for key in required}
         missing = [key for key, value in values.items() if not value]
@@ -63,7 +75,7 @@ class SamplingConfig:
         )
 
     @classmethod
-    def load(cls, path: Path) -> "SamplingConfig":
+    def load(cls, path: Path) -> SamplingConfig:
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("sampling config root must be a JSON object")

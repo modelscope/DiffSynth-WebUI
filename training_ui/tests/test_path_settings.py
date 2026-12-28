@@ -18,7 +18,7 @@ class PathSettingsTests(unittest.TestCase):
 import json
 import os
 from pathlib import Path
-from diffsynth_webui import config, settings
+from diffsynth_webui.core import config, settings
 
 def roots():
     values = settings.get_all()

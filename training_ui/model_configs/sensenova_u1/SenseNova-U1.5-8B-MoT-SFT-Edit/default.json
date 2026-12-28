@@ -2,6 +2,16 @@
   "family": "sensenova_u1",
   "name": "SenseNova-U1.5-8B-MoT-SFT-Edit",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "multi_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "sensenova_u1/SenseNova-U1.5-8B-MoT-SFT-Edit/*",
+      "fields": [
+        {"name": "edit_image", "type": "image", "required": true, "multiple": true}
+      ]
+    }
+  ],
   "source_script": "examples/sensenova_u1/model_training/lora/SenseNova-U1.5-8B-MoT-SFT-Edit.sh",
   "train_script": "examples/sensenova_u1/model_training/train.py",
   "defaults": {
@@ -35,7 +45,7 @@
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
     "use_gradient_checkpointing": true,
-    "data_file_keys": "image,edit_image",
+    "data_file_keys": "image,video,audio,edit_image",
     "tokenizer_config": "SenseNova/SenseNova-U1.5-8B-MoT-SFT:./"
   },
   "stages": [

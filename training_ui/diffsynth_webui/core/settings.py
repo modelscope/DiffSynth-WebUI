@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from . import config, db
 
@@ -13,7 +13,7 @@ def _default_path(path: Path) -> str:
     return str(path)
 
 
-SETTING_KEYS: Dict[str, Dict[str, Any]] = {
+SETTING_KEYS: dict[str, dict[str, Any]] = {
     "DIFFSYNTH_MODEL_BASE_PATH": {
         "env": "DIFFSYNTH_MODEL_BASE_PATH",
         "default": "DiffSynth-Studio/models",
@@ -42,11 +42,11 @@ SETTING_KEYS: Dict[str, Dict[str, Any]] = {
 }
 
 
-def get_all() -> Dict[str, str]:
+def get_all() -> dict[str, str]:
     with db.settings_conn() as conn:
         rows = conn.execute("SELECT key, value FROM settings").fetchall()
     saved = {r["key"]: r["value"] for r in rows}
-    out: Dict[str, str] = {}
+    out: dict[str, str] = {}
     for k, meta in SETTING_KEYS.items():
         if k in saved:
             out[k] = saved[k]
@@ -57,11 +57,11 @@ def get_all() -> Dict[str, str]:
     return out
 
 
-def get_public() -> Dict[str, Any]:
+def get_public() -> dict[str, Any]:
     return {"settings": get_all()}
 
 
-def set_many(values: Dict[str, str]) -> None:
+def set_many(values: dict[str, str]) -> None:
     for key in ("DATASETS_ROOT", "MODEL_SAVE_ROOT"):
         value = str(values.get(key, "")).strip()
         if value:
@@ -94,7 +94,7 @@ def apply_path_settings() -> None:
     config.ensure_dirs()
 
 
-def build_env(base_env: Dict[str, str] | None = None) -> Dict[str, str]:
+def build_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
     env = dict(base_env if base_env is not None else os.environ)
     all_values = get_all()
     for k, meta in SETTING_KEYS.items():

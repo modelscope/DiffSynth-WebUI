@@ -2,6 +2,14 @@
   "family": "z_image",
   "name": "Z-Image-Turbo",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "z_image/Z-Image-Turbo/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/z_image/model_training/lora/Z-Image-Turbo.sh",
   "train_script": "examples/z_image/model_training/train.py",
   "defaults": {

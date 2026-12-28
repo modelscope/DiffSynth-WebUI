@@ -2,6 +2,16 @@
   "family": "wanvideo",
   "name": "Wan2.1-1.3b-speedcontrol-v1",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "text_to_video",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "wanvideo/Wan2.1-1.3b-speedcontrol-v1/*",
+      "fields": [
+        {"name": "motion_bucket_id", "type": "number", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/wanvideo/model_training/lora/Wan2.1-1.3b-speedcontrol-v1.sh",
   "train_script": "examples/wanvideo/model_training/train.py",
   "defaults": {

@@ -2,6 +2,14 @@
   "family": "flux",
   "name": "FLUX.1-Krea-dev",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "flux/FLUX.1-Krea-dev/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/flux/model_training/lora/FLUX.1-Krea-dev.sh",
   "train_script": "examples/flux/model_training/train.py",
   "defaults": {

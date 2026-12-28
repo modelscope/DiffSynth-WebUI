@@ -2,6 +2,16 @@
   "family": "qwen_video_edit",
   "name": "Qwen-Video-Edit",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "video_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_video_edit/Qwen-Video-Edit/*",
+      "fields": [
+        {"name": "input_video", "type": "video", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/qwen_video_edit/model_training/lora/Qwen-Video-Edit.sh",
   "train_script": "examples/qwen_video_edit/model_training/train.py",
   "defaults": {
@@ -52,7 +62,7 @@
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
     "use_gradient_checkpointing": true,
-    "data_file_keys": "video,input_video",
+    "data_file_keys": "image,video,audio,edit_image,input_video",
     "zero_cond_t": true
   },
   "stages": [

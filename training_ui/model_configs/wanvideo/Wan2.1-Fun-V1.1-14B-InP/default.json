@@ -2,6 +2,14 @@
   "family": "wanvideo",
   "name": "Wan2.1-Fun-V1.1-14B-InP",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "image_to_video",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "wanvideo/Wan2.1-Fun-V1.1-14B-InP/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/wanvideo/model_training/lora/Wan2.1-Fun-V1.1-14B-InP.sh",
   "train_script": "examples/wanvideo/model_training/train.py",
   "defaults": {

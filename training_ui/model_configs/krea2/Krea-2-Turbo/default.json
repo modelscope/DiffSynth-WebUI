@@ -2,6 +2,14 @@
   "family": "krea2",
   "name": "Krea-2-Turbo",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "krea2/Krea-2-Turbo/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/krea2/model_training/lora/Krea-2-Turbo.sh",
   "train_script": "examples/krea2/model_training/train.py",
   "defaults": {
