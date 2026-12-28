@@ -14,6 +14,13 @@ def _run(cmd: list[str], timeout: float = 3.0) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
+def _optional_int(value: str) -> int | None:
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
 def _nvidia_gpus() -> list[dict[str, Any]]:
     if not shutil.which("nvidia-smi"):
         return []
@@ -32,8 +39,8 @@ def _nvidia_gpus() -> list[dict[str, Any]]:
                 "memory_total_mb": int(parts[3]),
                 "memory_used_mb": int(parts[4]),
                 "memory_free_mb": int(parts[5]),
-                "utilization": int(parts[6]),
-                "temperature": int(parts[7]),
+                "utilization": _optional_int(parts[6]),
+                "temperature": _optional_int(parts[7]),
             })
         except ValueError:
             continue
