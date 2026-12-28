@@ -2,6 +2,17 @@
   "family": "wanvideo",
   "name": "Wan2.1-VACE-1.3B",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "video_control",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "wanvideo/Wan2.1-VACE-1.3B/*",
+      "fields": [
+        {"name": "vace_video", "type": "video", "required": true},
+        {"name": "vace_reference_image", "type": "image", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/wanvideo/model_training/lora/Wan2.1-VACE-1.3B.sh",
   "train_script": "examples/wanvideo/model_training/train.py",
   "defaults": {
@@ -51,7 +62,7 @@
     "find_unused_parameters": false,
     "remove_prefix_in_ckpt": "pipe.vace.",
     "lora_base_model": "vace",
-    "data_file_keys": "video,vace_video,vace_reference_image",
+    "data_file_keys": "image,video,audio,edit_image,vace_video,vace_reference_image",
     "use_gradient_checkpointing_offload": true,
     "use_gradient_checkpointing": false
   },

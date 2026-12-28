@@ -3,7 +3,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from diffsynth_webui import gpu_info
+from diffsynth_webui.core import gpu_info
 
 
 class GpuInfoTest(unittest.TestCase):

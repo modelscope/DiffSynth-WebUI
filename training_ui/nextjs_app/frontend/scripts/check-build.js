@@ -27,4 +27,14 @@ if (built !== current) {
   process.exit(2);
 }
 
+// Next.js bakes API rewrites into the production build, including the backend port.
+const manifest = JSON.parse(fs.readFileSync(path.join(NEXT_DIR, "routes-manifest.json"), "utf8"));
+const rewrites = manifest.rewrites.afterFiles || manifest.rewrites;
+const api = rewrites.find((rule) => rule.source.endsWith("/api/:path*"));
+const backend = process.env.DIFFSYNTH_UI_BACKEND || "http://127.0.0.1:8000";
+if (api?.destination !== backend + "/api/:path*") {
+  console.error("[check-build] Backend address changed. Rebuild the frontend before starting.");
+  process.exit(2);
+}
+
 console.log(`[check-build] OK, basePath="${currentDisplay}"`);

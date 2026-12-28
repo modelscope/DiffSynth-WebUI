@@ -1,6 +1,9 @@
 "use client";
 
+import { isActiveTask } from "@/features/tasks/api";
+
 import React from "react";
+import Link from "next/link";
 
 export function Card({
   title,
@@ -138,7 +141,7 @@ export function StatusBadge({ status }: { status: string }) {
         cls
       }
     >
-      {(status === "running" || status === "preparing" || status === "sampling") && (
+      {isActiveTask(status) && (
         <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
       )}
       {label[status] || status}
@@ -187,6 +190,23 @@ export function ProgressBar({ value, max = 100, className = "" }: { value: numbe
         className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all"
         style={{ width: `${pct}%` }}
       />
+    </div>
+  );
+}
+
+export function BackToList({ href }: { href: "/datasets" | "/tasks" }) {
+  return (
+    <div className="mb-2 flex">
+      <Link
+        href={href}
+        className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-sm font-medium text-slate-300 transition-colors hover:text-blue-300 focus-visible:text-blue-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m15 6-6 6 6 6" />
+        </svg>
+        {href === "/datasets" ? "Training Datasets" : "Tasks"}
+      </Link>
     </div>
   );
 }
@@ -241,6 +261,35 @@ export function Tabs({
           )}
         </button>
       ))}
+    </div>
+  );
+}
+
+export function Pagination({
+  page, pages, total, pageSize, setPage, setPageSize, unit,
+}: {
+  page: number;
+  pages: number;
+  total: number;
+  pageSize: number;
+  setPage: (page: number) => void;
+  setPageSize: (size: number) => void;
+  unit: string;
+}) {
+  const sizes = [20, 50, 100];
+  if (!total || (pages <= 1 && pageSize === sizes[0])) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 px-4 py-3 text-xs text-slate-300">
+      <span>Page {page} of {pages} ({total} {unit})</span>
+      <div className="flex items-center gap-2">
+        <label className="flex items-center gap-2">Per page
+          <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }} className="w-20">
+            {sizes.map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+        </label>
+        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+        <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+      </div>
     </div>
   );
 }

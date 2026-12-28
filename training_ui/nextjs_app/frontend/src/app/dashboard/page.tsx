@@ -1,47 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { usePolling } from "@/lib/usePolling";
 import { GpuMonitor } from "@/components/GpuMonitor";
 import { Button, Card, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
-import { api } from "@/lib/api";
+import { taskApi } from "@/features/tasks/api";
 import { formatDateTime } from "@/lib/format";
 
-const ACTIVE_STATUSES = new Set(["preparing", "running", "sampling"]);
-
 export default function DashboardPage() {
-  const [tasks, setTasks] = useState<any[]>([]);
-  const [datasets, setDatasets] = useState<any[]>([]);
-  const [error, setError] = useState("");
-
-  async function reload() {
-    try {
-      const [taskResult, datasetResult] = await Promise.all([
-        api.listTasks(1, 1000),
-        api.listDatasets(1, 1000),
-      ]);
-      setTasks(taskResult.tasks || []);
-      setDatasets(datasetResult.datasets || []);
-      setError("");
-    } catch (err: any) {
-      setError(`Failed to load dashboard: ${err?.message || "Unable to connect to the backend"}`);
-    }
-  }
-
-  useEffect(() => {
-    reload();
-    const timer = setInterval(reload, 3000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const summary = useMemo(() => {
-    const active = tasks.filter((task) => ACTIVE_STATUSES.has(task.status)).length;
-    const waiting = tasks.filter((task) => task.status === "created").length;
-    const finished = tasks.filter((task) => task.status === "finished").length;
-    return { active, waiting, finished };
-  }, [tasks]);
-
-  const recentTasks = tasks.slice(0, 10);
+  const { data: summary = { active: 0, waiting: 0, finished: 0, datasets: 0, recent: [] }, error } =
+    usePolling(taskApi.dashboard, 3000);
 
   return (
     <div className="mx-auto w-full max-w-screen-2xl p-6">
@@ -64,7 +32,7 @@ export default function DashboardPage() {
         <Metric label="Running" value={summary.active} tone="blue" href="/tasks" />
         <Metric label="Pending" value={summary.waiting} tone="amber" href="/tasks" />
         <Metric label="Completed" value={summary.finished} tone="emerald" href="/tasks" />
-        <Metric label="Datasets" value={datasets.length} tone="cyan" href="/datasets" />
+        <Metric label="Datasets" value={summary.datasets} tone="cyan" href="/datasets" />
       </div>
 
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_400px] items-stretch gap-4">
@@ -78,7 +46,7 @@ export default function DashboardPage() {
           }
           padded={false}
         >
-          {recentTasks.length === 0 ? (
+          {summary.recent.length === 0 ? (
             <EmptyState
               title="No training tasks yet"
               action={
@@ -99,7 +67,7 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {recentTasks.map((task) => (
+                {summary.recent.map((task) => (
                   <tr key={task.id} className="h-12">
                     <td>
                       <Link href={`/tasks/${task.id}`} className="font-medium text-blue-300 hover:underline">

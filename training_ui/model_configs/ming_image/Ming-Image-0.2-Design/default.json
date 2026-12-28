@@ -2,6 +2,22 @@
   "family": "ming_image",
   "name": "Ming-Image-0.2-Design",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "ming_image/Ming-Image-0.2-Design/*",
+      "fields": []
+    },
+    {
+      "template": "image_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image-Edit/*",
+      "fields": [
+        {"name": "edit_image", "type": "image", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/ming_image/model_training/lora/Ming-Image-0.2-Design.sh",
   "train_script": "examples/ming_image/model_training/train.py",
   "defaults": {
@@ -58,7 +74,7 @@
     "num_epochs": 5,
     "learning_rate": 0.0001,
     "optimizer": "torch.optim.AdamW",
-    "extra_inputs": ""
+    "extra_inputs": null
   },
   "training_args": {
     "gradient_accumulation": 1,
@@ -67,7 +83,7 @@
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
     "use_gradient_checkpointing": true,
-    "data_file_keys": "image"
+    "data_file_keys": "image,video,audio,edit_image"
   },
   "stages": [
     {}
@@ -103,9 +119,6 @@
           "mllm/"
         ]
       }
-    },
-    "sample_prompts": [
-      "A colorful travel poster with the headline 'Alpine Weekend'."
-    ]
+    }
   }
 }

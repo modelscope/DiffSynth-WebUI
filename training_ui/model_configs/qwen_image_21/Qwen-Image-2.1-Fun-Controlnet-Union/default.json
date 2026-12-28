@@ -2,6 +2,16 @@
   "family": "qwen_image_21",
   "name": "Qwen-Image-2.1-Fun-Controlnet-Union",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "image_control",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image_21/Qwen-Image-2.1-Fun-Controlnet-Union/*",
+      "fields": [
+        {"name": "controlnet_image", "type": "image", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/qwen_image_21/model_training/lora/Qwen-Image-2.1-Fun-Controlnet-Union.sh",
   "train_script": "examples/qwen_image_21/model_training/train.py",
   "defaults": {
@@ -59,7 +69,7 @@
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
     "use_gradient_checkpointing": true,
-    "data_file_keys": "image,controlnet_image"
+    "data_file_keys": "image,video,audio,edit_image,controlnet_image"
   },
   "stages": [
     {}

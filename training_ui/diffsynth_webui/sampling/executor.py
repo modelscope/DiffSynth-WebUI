@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import importlib
 import inspect
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, List
+from typing import Any
 
 
 def _decode(value: Any) -> Any:
@@ -30,7 +31,7 @@ def _decode(value: Any) -> Any:
     return {key: _decode(item) for key, item in value.items()}
 
 
-def build_pipeline(spec: Dict[str, Any], checkpoint: Path) -> Any:
+def build_pipeline(spec: dict[str, Any], checkpoint: Path) -> Any:
     module = importlib.import_module(str(spec["module"]))
     pipeline_class = getattr(module, str(spec["class"]))
     pipe = pipeline_class.from_pretrained(**_decode(spec.get("from_pretrained") or {}))
@@ -50,12 +51,12 @@ def _prepare_image(path: str, preprocess: Any, height: int | None, width: int | 
     return image
 
 
-def _video(path: str, height: int | None, width: int | None) -> List[Any]:
+def _video(path: str, height: int | None, width: int | None) -> list[Any]:
     from diffsynth.utils.data import VideoData
     return VideoData(path, height=height, width=width).raw_data()
 
 
-def _media_value(name: str, field: Dict[str, Any], value: Any, height: int | None, width: int | None) -> Any:
+def _media_value(name: str, field: dict[str, Any], value: Any, height: int | None, width: int | None) -> Any:
     field_type = str(field.get("type") or "")
     values = value if isinstance(value, list) else [value]
     size_scale = float(field.get("size_scale", 1.0))
@@ -77,12 +78,12 @@ def _media_value(name: str, field: Dict[str, Any], value: Any, height: int | Non
     return loaded if field.get("multiple") else loaded[0]
 
 
-def _controlnet_input(spec: Dict[str, Any], inputs: Dict[str, Any]):
+def _controlnet_input(spec: dict[str, Any], inputs: dict[str, Any]):
     from diffsynth.diffusion.base_pipeline import ControlNetInput
     image = inputs.pop("image", None)
     mask = inputs.pop("inpaint_mask", None)
     controlnet = dict(spec.get("controlnet") or {})
-    kwargs: Dict[str, Any] = {
+    kwargs: dict[str, Any] = {
         "image": image,
         "scale": float(controlnet.get("scale", 1.0)),
     }
@@ -95,14 +96,14 @@ def _controlnet_input(spec: Dict[str, Any], inputs: Dict[str, Any]):
 
 def prepare_inputs(
     model_type: str,
-    spec: Dict[str, Any],
-    input_schema: Iterable[Dict[str, Any]],
+    spec: dict[str, Any],
+    input_schema: Iterable[dict[str, Any]],
     prompt: str,
-    raw_inputs: Dict[str, Any],
-) -> Dict[str, Any]:
+    raw_inputs: dict[str, Any],
+) -> dict[str, Any]:
     height = raw_inputs.get("height")
     width = raw_inputs.get("width")
-    values: Dict[str, Any] = {
+    values: dict[str, Any] = {
         **dict(spec.get("call_defaults") or {}),
         "prompt": prompt,
     }
@@ -151,17 +152,17 @@ def prepare_inputs(
     return {key: value for key, value in values.items() if key in signature.parameters}
 
 
-def type_spec_call(spec: Dict[str, Any]):
+def type_spec_call(spec: dict[str, Any]):
     module = importlib.import_module(str(spec["module"]))
     return getattr(module, str(spec["class"])).__call__
 
 
 def save_output(
     pipe: Any,
-    spec: Dict[str, Any],
+    spec: dict[str, Any],
     result: Any,
     output: Path,
-    source_inputs: Dict[str, Any],
+    source_inputs: dict[str, Any],
 ) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     suffix = output.suffix.casefold()
@@ -201,10 +202,10 @@ def save_output(
 def run_sample(
     pipe: Any,
     model_type: str,
-    spec: Dict[str, Any],
-    input_schema: List[Dict[str, Any]],
+    spec: dict[str, Any],
+    input_schema: list[dict[str, Any]],
     prompt: str,
-    inputs: Dict[str, Any],
+    inputs: dict[str, Any],
     output: Path,
 ) -> None:
     kwargs = prepare_inputs(model_type, spec, input_schema, prompt, inputs)

@@ -2,6 +2,21 @@
   "family": "wanvideo",
   "name": "Wan-Dancer-14B-global",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "text_to_video",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "wanvideo/Wan-Dancer-14B-global/*",
+      "fields": [
+        {"name": "wantodance_music_path", "type": "audio", "required": true},
+        {"name": "wantodance_reference_image", "type": "image", "required": true},
+        {"name": "wantodance_fps", "type": "number", "required": true},
+        {"name": "wantodance_keyframes", "type": "media", "required": true},
+        {"name": "wantodance_keyframes_mask", "type": "json", "required": true},
+        {"name": "framewise_decoding", "type": "json", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/wanvideo/model_training/lora/Wan-Dancer-14B-global.sh",
   "train_script": "examples/wanvideo/model_training/train.py",
   "defaults": {
@@ -59,7 +74,7 @@
     "find_unused_parameters": false,
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
-    "data_file_keys": "video,wantodance_reference_image,wantodance_keyframes,wantodance_music_path",
+    "data_file_keys": "image,video,audio,edit_image,wantodance_reference_image,wantodance_keyframes,wantodance_music_path",
     "framewise_decoding": true,
     "use_gradient_checkpointing_offload": true,
     "use_gradient_checkpointing": false
