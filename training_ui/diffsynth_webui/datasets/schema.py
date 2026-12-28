@@ -14,9 +14,6 @@ def _field(name, kind, required=True, **options):
     return {"name": name, "type": kind, "required": required, **options}
 
 
-# Stable defaults for "Any model". Use the most frequent user-supplied layout
-# at review time, retaining the current layout on ties. Do not change existing
-# datasets when models are added. Common target and prompt fields are implicit.
 TEMPLATES = {
     "general": ("General", "", []),
     "text_to_image": ("Text to Image", "image", []),

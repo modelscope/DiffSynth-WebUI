@@ -242,9 +242,11 @@ metadata.jsonl 每行一条样本：
 - FLUX.2
 - FLUX.3
 - HiDream-O1-Image
+- HiUni
 - Ideogram 4
 - JoyAI-Image
 - Krea 2
+- Ming-Image
 - MiniMax-H3-Image
 - MOSS-Image
 - Qwen-Image
