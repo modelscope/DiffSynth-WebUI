@@ -1,9 +1,17 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 from . import config, db
+
+
+def _default_path(path: Path) -> str:
+    if path.is_relative_to(config.WEBUI_ROOT):
+        return path.relative_to(config.WEBUI_ROOT).as_posix()
+    return str(path)
+
 
 SETTING_KEYS: dict[str, dict[str, Any]] = {
     "DIFFSYNTH_MODEL_BASE_PATH": {
@@ -23,12 +31,12 @@ SETTING_KEYS: dict[str, dict[str, Any]] = {
     },
     "MODEL_SAVE_ROOT": {
         "env": "DIFFSYNTH_OUTPUTS_ROOT",
-        "default": "training_ui/data/outputs",
+        "default": _default_path(config.DEFAULT_OUTPUTS_ROOT),
         "label": "Model Save Path (training output root)",
     },
     "DATASETS_ROOT": {
         "env": "DIFFSYNTH_DATASETS_ROOT",
-        "default": "training_ui/data/datasets",
+        "default": _default_path(config.DEFAULT_DATASETS_ROOT),
         "label": "Dataset Root Directory",
     },
 }
