@@ -276,7 +276,8 @@ def read_metadata(name: str) -> list[dict[str, Any]]:
         return []
     items: list[dict[str, Any]] = []
     kind = dataset_kind(name)
-    for line_no, line in enumerate(p.read_text(encoding="utf-8-sig").splitlines(), 1):
+    # Text mode normalizes physical newlines. Unicode separators inside JSON strings are data.
+    for line_no, line in enumerate(p.read_text(encoding="utf-8-sig").split("\n"), 1):
         line = line.strip()
         if not line:
             continue
