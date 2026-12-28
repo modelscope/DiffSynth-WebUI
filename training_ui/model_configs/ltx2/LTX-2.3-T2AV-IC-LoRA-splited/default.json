@@ -2,6 +2,19 @@
   "family": "ltx2",
   "name": "LTX-2.3-T2AV-IC-LoRA-splited",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "video_control",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "ltx2/LTX-2.3-T2AV-IC-LoRA-splited/*",
+      "fields": [
+        {"name": "input_audio", "type": "audio", "required": true},
+        {"name": "in_context_videos", "type": "video", "required": true, "multiple": true},
+        {"name": "in_context_downsample_factor", "type": "number", "required": true},
+        {"name": "frame_rate", "type": "number", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/ltx2/model_training/lora/LTX-2.3-T2AV-IC-LoRA-splited.sh",
   "train_script": "examples/ltx2/model_training/train.py",
   "defaults": {
@@ -67,7 +80,7 @@
     "find_unused_parameters": false,
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
-    "data_file_keys": "video,input_audio,in_context_videos",
+    "data_file_keys": "image,video,audio,edit_image,input_audio,in_context_videos",
     "use_gradient_checkpointing": true
   },
   "stages": [

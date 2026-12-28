@@ -128,17 +128,31 @@ To generate captions automatically, add a multimodal model under **Captioning Mo
 
 ### Step 2: Prepare a Dataset
 
-Open the **Datasets** page:
+1. In **Training Datasets**, enter a dataset name and choose a media type.
+2. Choose a **Training Template** to see compatible models under **Target Model**. Keep **Any model** to use the template’s default fields, or select a specific model to use its fields. Choose **General** to see all models for the selected media type. Review the field descriptions and example in **Dataset format**.
+3. Click **Create Dataset → Import data** and choose an import method below.
 
-1. Enter a dataset name
-2. Choose the Image, Video, or Audio type
-3. Click **Create Dataset**
-4. Open the dataset and import your sample files. Supported import methods:
-    - Single file
-    - Multiple files
-    - Archive (place primary media at the archive root or put the entire dataset in one top-level folder. A matching `.txt` file supplies each sample's prompt.)
-5. Write or edit the prompt for each sample, or use **Auto-Caption** to generate captions
-6. Add extra fields such as `edit_image` to each sample as required by the model you are training
+| Import method | Use |
+|---|---|
+| Files | Upload one or more media files, or fill in missing auxiliary media and prompts for existing samples |
+| Folder | Upload a local folder containing media files and optional annotations |
+| Studio example | Select a specific **Target Model** first, then use the ModelScope SDK to download the DiffSynth-Studio example training dataset for that model and template |
+
+**Files**
+
+By default, each target media file creates one sample. For existing samples, choose an auxiliary media field or `prompt` under **Import as**, then upload media files or UTF-8 TXT files, respectively. The importer matches filenames without extensions and fills only missing inputs.
+
+**Folder**
+
+Use one of these three folder layouts.
+
+- **Media files** creates one sample per file of the target media type. Optionally, place `001.txt` alongside `001.jpg` to supply its prompt. If you need to provide other required inputs manually, confirm in the preview that you want to import the media as targets, then fill in those inputs later.
+- **Field folders** groups all files for each field in a folder named after that field. Files match by name, ignoring extensions. For example, `image/001.png`, `edit_image/001.jpg` and an optional `prompt/001.txt` form one sample. Only the target folder is required. The importer skips auxiliary files without a matching target. Place multiple references in `edit_image/001/` to sort them by filename.
+- **Metadata** lets you choose your own filenames and folder structure. Place a single `metadata.csv`, `metadata.json` or `metadata.jsonl` at the folder root. Use the field names from **Dataset format** and relative paths to the media files.
+
+Each target path can belong to only one sample. If target files in the same folder differ only by extension, such as `001.png` and `001.jpg`, use **Metadata** to import them.
+
+After importing, browse samples in **Grid**, edit prompts in **Table**, work through individual samples in **Editor**, or view, edit and export `metadata.jsonl` in **Metadata**. Use **Auto-Caption** to generate prompts. **Training Readiness** automatically counts invalid samples and empty prompts. Click either count to filter samples.
 
 > See [Dataset Format](#dataset-format) for the on-disk directory layout.
 
@@ -197,8 +211,7 @@ training_ui/data/outputs/
 
 ## Dataset Format
 
-Each dataset is a self-contained directory under `Dataset Directory`. Files belonging to extra fields are all kept under `_fields/`,
-which the UI manages for you:
+Each dataset has a directory under `Dataset Directory`. Metadata and Studio example imports keep the original relative paths. Field folders and editor uploads store additional media in `_fields/<relative target path without extension>/<field name>/<original filename>`. For example, `cats/001.png` uses `_fields/cats/001/`. Removing or replacing media in the editor cleans up unused target files and attachments after saving. Files still referenced by other samples are kept. Rename duplicate files in the same field directory before uploading.
 
 ```text
 training_ui/data/datasets/<dataset-name>/

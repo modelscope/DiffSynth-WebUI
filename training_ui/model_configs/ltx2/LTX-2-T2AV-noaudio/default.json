@@ -2,6 +2,16 @@
   "family": "ltx2",
   "name": "LTX-2-T2AV-noaudio",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "text_to_video",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "ltx2/LTX-2-T2AV-noaudio/*",
+      "fields": [
+        {"name": "frame_rate", "type": "number"}
+      ]
+    }
+  ],
   "source_script": "examples/ltx2/model_training/lora/LTX-2-T2AV-noaudio.sh",
   "train_script": "examples/ltx2/model_training/train.py",
   "defaults": {

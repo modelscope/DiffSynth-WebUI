@@ -2,6 +2,14 @@
   "family": "wanvideo",
   "name": "krea-realtime-video",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "text_to_video",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "wanvideo/krea-realtime-video/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/wanvideo/model_training/lora/krea-realtime-video.sh",
   "train_script": "examples/wanvideo/model_training/train.py",
   "defaults": {

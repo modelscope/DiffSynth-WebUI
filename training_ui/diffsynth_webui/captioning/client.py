@@ -6,18 +6,18 @@ import io
 import json
 import mimetypes
 import shutil
-import socket
 import ssl
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 from urllib import error, request
 from urllib.parse import urlparse
-from PIL import Image
-from . import config
-from .caption_models import CaptionModel
 
+from PIL import Image
+
+from ..core import config
+from .models import CaptionModel
 
 DEFAULT_INSTRUCTION = "Generate an accurate, natural caption for this input. Return only the caption."
 _MAX_MEDIA_BYTES = 50 * 1024 * 1024
@@ -75,7 +75,7 @@ def _encode_audio(path: Path) -> tuple[str, str]:
             "-codec:a", "libmp3lame", "-b:a", "128k", "-fs", str(_MAX_INLINE_AUDIO_BYTES),
             "-y", str(output),
         ]
-        completed = subprocess.run(command, capture_output=True, text=True, timeout=180)
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=180, check=False)
         if completed.returncode == 0 and output.is_file() and output.stat().st_size > 0:
             data = output.read_bytes()
             if len(data) <= _MAX_INLINE_AUDIO_BYTES:
@@ -84,13 +84,13 @@ def _encode_audio(path: Path) -> tuple[str, str]:
         raise RuntimeError(f"Unable to prepare audio for the Caption API: {detail or 'ffmpeg failed'}")
 
 
-def _media_content(path: Path, dashscope: bool = False) -> Dict[str, Any]:
-    suffix = path.suffix.lower()
-    if suffix in config.IMAGE_EXTS:
+def _media_content(path: Path, dashscope: bool = False) -> dict[str, Any]:
+    kind = config.media_type(path)
+    if kind == "image":
         return {"type": "image_url", "image_url": {"url": _image_data_url(path)}}
-    if suffix in config.VIDEO_EXTS:
+    if kind == "video":
         return {"type": "video_url", "video_url": {"url": _file_data_url(path)}}
-    if suffix in config.AUDIO_EXTS:
+    if kind == "audio":
         data, audio_format = _encode_audio(path)
         if audio_format == "m4a":
             audio_format = "mp4"
@@ -109,7 +109,7 @@ def _validate_base_url(value: str) -> str:
     return base_url
 
 
-def _response_text(payload: Dict[str, Any]) -> str:
+def _response_text(payload: dict[str, Any]) -> str:
     content: Any = payload.get("output_text")
     if not content:
         try:
@@ -139,13 +139,8 @@ def generate_prompt(
     if not model.model_id.strip():
         raise CaptioningConfigurationError("The selected model has no model ID")
 
-    suffix = media_path.suffix.lower()
-    supported = (
-        (suffix in config.IMAGE_EXTS and model.supports_image)
-        or (suffix in config.VIDEO_EXTS and model.supports_video)
-        or (suffix in config.AUDIO_EXTS and model.supports_audio)
-    )
-    if not supported:
+    kind = config.media_type(media_path)
+    if not kind or not getattr(model, f"supports_{kind}"):
         raise CaptioningConfigurationError(
             f"Model {model.name!r} does not support this media type"
         )
@@ -158,7 +153,7 @@ def generate_prompt(
 
     base_host = (urlparse(base_url).hostname or "").lower()
     is_dashscope = base_host.endswith("dashscope.aliyuncs.com")
-    body: Dict[str, Any] = {
+    body: dict[str, Any] = {
         "model": model.model_id,
         "messages": [{"role": "user", "content": [_media_content(media_path, dashscope=is_dashscope), {"type": "text", "text": text}]}],
         "temperature": 0.2,
@@ -175,14 +170,14 @@ def generate_prompt(
             raw = response.read(_MAX_RESPONSE_BYTES)
     except error.HTTPError as exc:
         detail = exc.read(4096).decode("utf-8", errors="replace")
-        if media_path.suffix.lower() in config.AUDIO_EXTS and "incorrect modal `audio`" in detail:
+        if kind == "audio" and "incorrect modal `audio`" in detail:
             raise RuntimeError(
                 f"Model {model.model_id!r} does not support audio input. Select an audio-capable model "
             ) from exc
         raise RuntimeError(f"Caption API request failed ({exc.code}): {detail}") from exc
     except error.URLError as exc:
         raise RuntimeError(f"Unable to connect to the Caption API: {exc.reason}") from exc
-    except (TimeoutError, socket.timeout) as exc:
+    except TimeoutError as exc:
         raise RuntimeError("The Caption API request timed out") from exc
     except (ConnectionError, http.client.RemoteDisconnected, ssl.SSLError, OSError) as exc:
         raise RuntimeError(f"Caption API connection interrupted: {exc}") from exc

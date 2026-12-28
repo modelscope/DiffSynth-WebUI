@@ -1,23 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { datasetApi } from "@/features/datasets/api";
+import { taskApi } from "@/features/tasks/api";
+import { DatasetOption } from "@/features/datasets/schema";
+import { ModelPaths, ModelPath } from "@/features/tasks/ModelPaths";
+import { TrainingParameters, StageParameters } from "@/features/tasks/TrainingParameters";
+import { SamplingSettings, SamplingInputValue, SamplingRow, samplingValue } from "@/features/tasks/SamplingSettings";
 import { api } from "@/lib/api";
 import { formatShellCommand } from "@/lib/format";
-import { Button, Card, Field, PageHeader } from "@/components/ui";
-
-type ModelPath = { model_id: string; file_pattern: string; local_path: string; fp8: boolean; nf4: boolean; exclude_modules: string };
-type StageParameters = {
-  max_timestep_boundary?: number;
-  min_timestep_boundary?: number;
-};
-type SamplingInputValue = { files: File[]; paths: string[]; value?: any };
-type SamplingRow = {
-  id: string;
-  prompt: string;
-  inputs: Record<string, SamplingInputValue>;
-};
+import { BackToList, Button, Card, Field, PageHeader } from "@/components/ui";
 
 function newSamplingId(): string {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -33,9 +26,12 @@ function samplingInputsFor(recipe: any): Record<string, SamplingInputValue> {
   );
 }
 
-function squareResolutionForPixels(pixels: number) {
-  const side = Math.max(1, Math.floor(Math.sqrt(Number(pixels) || 1048576)));
-  return { height: side, width: side };
+// Recover dimensions without changing the pixel budget.
+function resolutionForPixels(pixels: number) {
+  const budget = Number.isSafeInteger(pixels) && pixels > 0 ? pixels : 1048576;
+  let height = Math.min(65536, Math.floor(Math.sqrt(budget)));
+  while (budget % height !== 0) height--;
+  return { height, width: budget / height };
 }
 
 function createSamplingRow(recipe: any, prompt = ""): SamplingRow {
@@ -43,12 +39,6 @@ function createSamplingRow(recipe: any, prompt = ""): SamplingRow {
 }
 
 const OPTIMIZERS = ["torch.optim.AdamW", "bitsandbytes.optim.Adam8bit"];
-const DATASET_KIND_LABELS: Record<string, string> = {
-  image: "Image",
-  edit: "Image Editing",
-  video: "Video",
-  audio: "Audio",
-};
 
 const MODEL_FAMILY_LABELS: Record<string, string> = {
   ace_step: "ACE-Step",
@@ -106,12 +96,23 @@ function resolvedStageParameters(recipe: any, configured?: any[]): StageParamete
 }
 
 export default function NewTaskPage() {
+  return <Suspense><TaskRoute /></Suspense>;
+}
+
+function TaskRoute() {
+  const query = useSearchParams();
+  return <TaskForm key={query.toString()} query={query} />;
+}
+
+function TaskForm({ query }: { query: URLSearchParams }) {
+  const editTaskId = query.get("edit") || "";
+  const initialModel = query.get("model");
   const router = useRouter();
   const [recipes, setRecipes] = useState<any[]>([]);
-  const [datasets, setDatasets] = useState<any[]>([]);
+  const [optionsVersion, refreshOptions] = useState(0);
+  const [datasets, setDatasets] = useState<DatasetOption[]>();
   const [gpus, setGpus] = useState<any[]>([]);
-  const [editTaskId, setEditTaskId] = useState("");
-  const [loadedEditTaskId, setLoadedEditTaskId] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<string>();
 
   const [name, setName] = useState("");
   const [gpuIndex, setGpuIndex] = useState<string>("");
@@ -122,7 +123,7 @@ export default function NewTaskPage() {
   const [enableCustomLoraTarget, setEnableCustomLoraTarget] = useState(false);
   const [loraTargetModules, setLoraTargetModules] = useState("");
   const [loraRank, setLoraRank] = useState<number | "">(32);
-  const [dataset, setDataset] = useState<string>("");
+  const [dataset, setDataset] = useState(editTaskId ? "" : query.get("dataset") || "");
   const [datasetRepeat, setDatasetRepeat] = useState<number | "">(1);
   const [resolutionMode, setResolutionMode] = useState<"max_pixels" | "hw">("max_pixels");
   const [maxPixels, setMaxPixels] = useState(16777216);
@@ -135,7 +136,9 @@ export default function NewTaskPage() {
   const [learningRate, setLearningRate] = useState<number | "">(1e-4);
   const [optimizer, setOptimizer] = useState(OPTIMIZERS[0]);
   const [resumeFromCheckpoint, setResumeFromCheckpoint] = useState("");
+  const promptVersion = useRef(0);
   const [samplingRows, setSamplingRows] = useState<SamplingRow[]>([]);
+  const [saving, setSaving] = useState(false);
   const [startNow, setStartNow] = useState(true);
 
   const [stageParameters, setStageParameters] = useState<StageParameters[]>([]);
@@ -145,14 +148,12 @@ export default function NewTaskPage() {
 
   useEffect(() => {
     api.recipes().then((r) => setRecipes(r.recipes || []));
-    api.listDatasets(1, 1000).then((r) => setDatasets(r.datasets || []));
     api.gpu().then((r) => setGpus(r.gpus || []));
-    setEditTaskId(new URLSearchParams(window.location.search).get("edit") || "");
   }, []);
 
   useEffect(() => {
-    if (!editTaskId || loadedEditTaskId === editTaskId || recipes.length === 0) return;
-    api.getTask(editTaskId)
+    if (!editTaskId || updatedAt || recipes.length === 0) return;
+    taskApi.getTask(editTaskId)
       .then((task) => {
         const cfg = task.config || {};
         const recipe = recipes.find((item) => item.name === cfg.model_type);
@@ -170,7 +171,7 @@ export default function NewTaskPage() {
         setResolutionMode(cfg.resolution_mode || "max_pixels");
         const loadedMaxPixels = cfg.max_pixels ?? 1048576;
         setMaxPixels(loadedMaxPixels);
-        const loadedMaxResolution = squareResolutionForPixels(loadedMaxPixels);
+        const loadedMaxResolution = resolutionForPixels(loadedMaxPixels);
         setMaxPixelHeight(loadedMaxResolution.height);
         setMaxPixelWidth(loadedMaxResolution.width);
         setHeight(cfg.height ?? "");
@@ -180,10 +181,7 @@ export default function NewTaskPage() {
         setLearningRate(cfg.learning_rate ?? 1e-4);
         setOptimizer(cfg.optimizer || OPTIMIZERS[0]);
         setResumeFromCheckpoint(cfg.resume_from_checkpoint || "");
-        const storedSamples = Array.isArray(cfg.samples)
-          ? cfg.samples
-          : (cfg.sample_prompts || []).map((prompt: string) => ({ prompt, inputs: {} }));
-        setSamplingRows(storedSamples.map((sample: any) => ({
+        setSamplingRows((cfg.samples || []).map((sample: any) => ({
           id: String(sample.id || newSamplingId()),
           prompt: String(sample.prompt || ""),
           inputs: { ...samplingInputsFor(recipe), ...Object.fromEntries(
@@ -204,10 +202,39 @@ export default function NewTaskPage() {
           ),
         );
         setStartNow(false);
-        setLoadedEditTaskId(editTaskId);
+        setUpdatedAt(task.updated_at);
       })
       .catch((error) => setMsg("Failed to load task: " + error.message));
-  }, [editTaskId, loadedEditTaskId, recipes]);
+  }, [editTaskId, updatedAt, recipes]);
+
+  useEffect(() => {
+    const refresh = () => refreshOptions(n => n + 1);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    datasetApi.options().then((items) => {
+      if (active) setDatasets(items);
+    }).catch(e => setMsg(e.message));
+    return () => { active = false; };
+  }, [optionsVersion]);
+
+  useEffect(() => {
+    if (datasets && dataset && !datasets.some((item) => item.name === dataset)) {
+      promptVersion.current++;
+      setDataset("");
+    }
+  }, [datasets, dataset]);
+
+  useEffect(() => {
+    const recipe = recipes.find(r => r.name === initialModel);
+    if (!editTaskId && recipe) {
+      setModelFamily(recipe.family);
+      void applyRecipe(recipe.name);
+    }
+  }, [editTaskId, initialModel, recipes]);
 
   const currentRecipe = useMemo(
     () => recipes.find((r) => r.name === modelType),
@@ -228,6 +255,7 @@ export default function NewTaskPage() {
   );
 
   function selectFamily(family: string) {
+    promptVersion.current++;
     setModelFamily(family);
     setModelType("");
     setModelPaths([]);
@@ -239,22 +267,35 @@ export default function NewTaskPage() {
   async function randomDatasetPrompt(datasetName = dataset): Promise<string> {
     if (!datasetName) return "";
     try {
-      const detail = await api.datasetDetail(datasetName);
-      const prompts = (detail.metadata || [])
-        .map((item: any) => String(item?.prompt || "").trim())
-        .filter(Boolean);
-      return prompts.length > 0
-        ? prompts[Math.floor(Math.random() * prompts.length)]
-        : "";
+      return (await datasetApi.randomPrompt(datasetName)).prompt;
     } catch {
       return "";
     }
   }
 
-  async function applyRecipe(name: string) {
+  function supportsPromptOnly(recipe: any) {
+    return recipe?.sampling?.pipeline && !(recipe.sampling.input_schema || [])
+      .some((field: any) => ["image", "video", "audio"].includes(field.type));
+  }
+
+  async function fillPrompt(row: SamplingRow, datasetName: string) {
+    const version = promptVersion.current;
+    const prompt = await randomDatasetPrompt(datasetName);
+    if (!prompt || version !== promptVersion.current) return;
+    setSamplingRows((rows) => rows.map((item) =>
+      item.id === row.id && !item.prompt.trim() ? { ...item, prompt } : item,
+    ));
+  }
+
+  function applyRecipe(name: string) {
+    promptVersion.current++;
     setModelType(name);
     const r = recipes.find((x) => x.name === name);
-    if (!r) return;
+    if (!r) {
+      setStageParameters([]);
+      setSamplingRows([]);
+      return;
+    }
     setModelPaths(
       (r.default_model_paths || []).map((mp: any) => ({
         model_id: mp.model_id || "",
@@ -272,7 +313,7 @@ export default function NewTaskPage() {
     setResolutionMode(r.default_resolution_mode || "max_pixels");
     const defaultMaxPixels = r.default_max_pixels || 1048576;
     setMaxPixels(defaultMaxPixels);
-    const defaultMaxResolution = squareResolutionForPixels(defaultMaxPixels);
+    const defaultMaxResolution = resolutionForPixels(defaultMaxPixels);
     setMaxPixelHeight(defaultMaxResolution.height);
     setMaxPixelWidth(defaultMaxResolution.width);
     setHeight(r.default_height ?? "");
@@ -283,59 +324,38 @@ export default function NewTaskPage() {
     setDatasetRepeat(r.default_dataset_repeat || 1);
     setOptimizer(r.default_optimizer || OPTIMIZERS[0]);
     setResumeFromCheckpoint("");
-    const canSample = Boolean(r.sampling?.pipeline);
-    const hasMediaInput = (r.sampling?.input_schema || []).some((field: any) => ["image", "video", "audio"].includes(field.type));
-    if (!canSample) setSamplingRows([]);
-    else if (hasMediaInput) setSamplingRows([]);
-    else setSamplingRows([createSamplingRow(r, await randomDatasetPrompt())]);
     setStageParameters(resolvedStageParameters(r));
+    const initial = supportsPromptOnly(r) ? createSamplingRow(r) : undefined;
+    setSamplingRows(initial ? [initial] : []);
+    if (initial && dataset) void fillPrompt(initial, dataset);
   }
 
-  function serializedSamples(): any[] {
-    return samplingRows.map((sample) => ({
-      id: sample.id,
-      prompt: sample.prompt.trim(),
-      inputs: Object.fromEntries(
-        Object.entries(sample.inputs)
-          .filter(([, value]) => value.paths.length > 0 || value.value !== undefined)
-          .map(([key, value]) => [key, value.paths.length > 0 ? value.paths : value.value]),
-      ),
-    }));
+  const inputSchema = currentRecipe?.sampling?.input_schema || [];
+
+  function serializedSamples() {
+    return samplingRows.map((sample) => {
+      const inputs: Record<string, unknown> = {};
+      for (const field of inputSchema) {
+        const value = samplingValue(field.type, sample.inputs[field.name]);
+        if (value !== undefined) inputs[field.name] = value;
+      }
+      return { id: sample.id, prompt: sample.prompt.trim(), inputs };
+    });
   }
 
-  async function addSamplingRow() {
-    const prompt = await randomDatasetPrompt();
-    setSamplingRows((current) => [...current, createSamplingRow(currentRecipe, prompt)]);
+  function addSamplingRow() {
+    const row = createSamplingRow(currentRecipe);
+    setSamplingRows((current) => [...current, row]);
+    if (dataset) void fillPrompt(row, dataset);
   }
 
-  async function selectDataset(name: string) {
+  function selectDataset(name: string) {
+    promptVersion.current++;
     setDataset(name);
-    const canSample = Boolean(currentRecipe?.sampling?.pipeline);
-    const hasMediaInput = (currentRecipe?.sampling?.input_schema || [])
-      .some((field: any) => ["image", "video", "audio"].includes(field.type));
-    const canPopulateInitialSample = samplingRows.length === 0
-      || (samplingRows.length === 1 && !samplingRows[0].prompt.trim());
-    if (name && canSample && !hasMediaInput && canPopulateInitialSample) {
-      const prompt = await randomDatasetPrompt(name);
-      setSamplingRows((current) => {
-        if (current.length === 0) return [createSamplingRow(currentRecipe, prompt)];
-        if (current.length === 1 && !current[0].prompt.trim()) {
-          return [{ ...current[0], prompt }];
-        }
-        return current;
-      });
-    }
-  }
-
-  function updateSamplingRow(index: number, update: (row: SamplingRow) => SamplingRow) {
-    setSamplingRows((current) => current.map((row, rowIndex) => rowIndex === index ? update(row) : row));
-  }
-
-  function samplingAccept(type: string): string {
-    if (type === "image") return "image/*";
-    if (type === "video") return "video/*";
-    if (type === "audio") return "audio/*";
-    return "";
+    if (!name || !supportsPromptOnly(currentRecipe) || samplingRows.length > 1) return;
+    const initial = samplingRows[0] ?? createSamplingRow(currentRecipe);
+    if (!samplingRows.length) setSamplingRows([initial]);
+    if (!initial.prompt.trim()) void fillPrompt(initial, name);
   }
 
   function validateTrainingNumbers(): string {
@@ -344,6 +364,22 @@ export default function NewTaskPage() {
       ["Dataset repeats", datasetRepeat],
       ["Epochs", numEpochs],
     ];
+    if (!currentRecipe?.disable_sections?.includes("resolution")) {
+      if (resolutionMode === "max_pixels") {
+        positiveIntegers.push(["Pixel height", maxPixelHeight], ["Pixel width", maxPixelWidth]);
+      } else {
+        positiveIntegers.push(["Height", height], ["Width", width]);
+      }
+    }
+    if (currentRecipe?.dataset_kind === "video" && numFrames !== "") {
+      positiveIntegers.push(["Frames", numFrames]);
+    }
+    for (const [index, stage] of stageParameters.entries()) {
+      const { min_timestep_boundary: min = 0, max_timestep_boundary: max = 1 } = stage;
+      if (!(0 <= min && min < max && max <= 1)) {
+        return `Stage ${index + 1} requires 0 ≤ minimum < maximum ≤ 1`;
+      }
+    }
     for (const [label, value] of positiveIntegers) {
       if (value === "") return `Enter ${label}`;
       if (!Number.isInteger(value) || value <= 0) return `${label} must be a positive integer`;
@@ -355,7 +391,7 @@ export default function NewTaskPage() {
     return "";
   }
 
-  function currentConfig(samples: any[] = serializedSamples()) {
+  function currentConfig() {
     const config: Record<string, any> = {
       model_type: modelType,
       gpu_index: Number(gpuIndex),
@@ -369,7 +405,7 @@ export default function NewTaskPage() {
       learning_rate: learningRate === "" ? null : Number(learningRate),
       optimizer,
       resume_from_checkpoint: resumeFromCheckpoint.trim(),
-      samples,
+      samples: serializedSamples(),
     };
     const extraModelConfig = extraModelConfigFile.trim();
     if (extraModelConfig || currentRecipe?.extra_defaults?.extra_model_config_file) {
@@ -394,13 +430,14 @@ export default function NewTaskPage() {
 
   async function onPreview() {
     setMsg("");
+    setPreviewCmd([]);
     const numericError = validateTrainingNumbers();
     if (numericError) {
       setMsg(numericError);
       return;
     }
     try {
-      const r = await api.previewCommand(currentConfig());
+      const r = await taskApi.previewCommand(currentConfig());
       setPreviewCmd(r.argv || []);
     } catch (e: any) {
       setMsg("Preview failed: " + e.message);
@@ -430,7 +467,6 @@ export default function NewTaskPage() {
       setMsg(numericError);
       return;
     }
-    const inputSchema = currentRecipe?.sampling?.input_schema || [];
     for (const [index, sample] of samplingRows.entries()) {
       if (!sample.prompt.trim()) {
         setMsg(`Enter a prompt for sample ${index + 1}`);
@@ -438,7 +474,7 @@ export default function NewTaskPage() {
       }
       for (const field of inputSchema) {
         const value = sample.inputs[field.name];
-        const fieldValue = value?.value;
+        const fieldValue = samplingValue(field.type, value);
         if (["number", "string", "string_list"].includes(field.type)) {
           if (field.required && (fieldValue === undefined || fieldValue === "" || (Array.isArray(fieldValue) && fieldValue.length === 0))) {
             setMsg(`${field.label || field.name} is required for sample ${index + 1}`);
@@ -458,47 +494,35 @@ export default function NewTaskPage() {
         }
       }
     }
+    setSaving(true);
     try {
-      const initial = editTaskId
-        ? { id: editTaskId }
-        : await api.createTask(name.trim(), currentConfig([]), false);
-      const persistedSamples = [];
-      for (const sample of samplingRows) {
-        const inputs: Record<string, any> = {};
-        for (const field of inputSchema) {
-          const value = sample.inputs[field.name];
-          if (value?.files.length) {
-            const uploaded = await api.uploadSamplingInputs(initial.id, sample.id, field.name, value.files);
-            inputs[field.name] = uploaded.saved;
-          } else if (value?.paths.length) {
-            inputs[field.name] = value.paths;
-          } else if (value?.value !== undefined) {
-            inputs[field.name] = value.value;
-          }
+      const uploads = samplingRows.flatMap((sample, index) =>
+        Object.entries(sample.inputs)
+          .filter(([, input]) => input.files.length)
+          .map(([field, input]) => ({ index, field, files: input.files })),
+      );
+      const r = await taskApi.saveTask(editTaskId, name.trim(), currentConfig(), uploads, updatedAt);
+      if (!editTaskId && startNow) {
+        try {
+          await taskApi.startTask(r.id);
+        } catch (e: any) {
+          setMsg(`Task ${r.name} was saved, but training could not start. ${e.message} Retry from Tasks.`);
+          return;
         }
-        persistedSamples.push({ id: sample.id, prompt: sample.prompt.trim(), inputs });
       }
-      const r = await api.updateTask(initial.id, name.trim(), currentConfig(persistedSamples));
-      if (!editTaskId && startNow) await api.startTask(r.id);
       setMsg(editTaskId ? `Task ${r.name} updated` : `Task ${r.name} created`);
       router.push(`/tasks/${r.id}`);
     } catch (e: any) {
       setMsg((editTaskId ? "Save failed: " : "Creation failed: ") + e.message);
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
     <div className="mx-auto w-full max-w-screen-2xl p-3 sm:p-4 lg:p-6">
-      <PageHeader
-        title={editTaskId ? "Edit Training Task" : "New Training Task"}
-        actions={
-          <Link href="/tasks">
-            <Button variant="ghost" size="sm">
-              ← Back to List
-            </Button>
-          </Link>
-        }
-      />
+      <BackToList href="/tasks" />
+      <PageHeader title={editTaskId ? "Edit Training Task" : "New Training Task"} />
 
       <div className="grid min-w-0 grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-4">
@@ -564,103 +588,7 @@ export default function NewTaskPage() {
               </select>
             </Field>
 
-            <Field
-              label="Model Paths"
-            >
-              <div className="overflow-x-auto rounded-lg border border-slate-800">
-                <table className="min-w-[820px]">
-                  <thead>
-                    <tr>
-                      <th>model_id</th>
-                      <th>file_pattern</th>
-                      <th>local_path</th>
-                      <th className="w-12 text-center">FP8</th>
-                      <th className="w-12 text-center">NF4</th>
-                      <th>exclude_modules</th>
-                      <th className="w-10"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {modelPaths.map((mp, idx) => (
-                      <tr key={idx}>
-                        <td>
-                          <input
-                            className="w-full"
-                            value={mp.model_id}
-                            onChange={(e) => {
-                              const next = [...modelPaths];
-                              next[idx].model_id = e.target.value;
-                              setModelPaths(next);
-                            }}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            className="w-full"
-                            value={mp.file_pattern}
-                            onChange={(e) => {
-                              const next = [...modelPaths];
-                              next[idx].file_pattern = e.target.value;
-                              setModelPaths(next);
-                            }}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            className="w-full"
-                            value={mp.local_path}
-                            onChange={(e) => {
-                              const next = [...modelPaths];
-                              next[idx].local_path = e.target.value;
-                              setModelPaths(next);
-                            }}
-                          />
-                        </td>
-                        <td className="text-center">
-                          <input
-                            type="checkbox"
-                            checked={mp.fp8}
-                            onChange={(e) => {
-                              const next = [...modelPaths];
-                              next[idx].fp8 = e.target.checked;
-                              if (e.target.checked) next[idx].nf4 = false;
-                              setModelPaths(next);
-                            }}
-                          />
-                        </td>
-                        <td className="text-center">
-                          <input type="checkbox" checked={mp.nf4} onChange={(e) => { const next = [...modelPaths]; next[idx].nf4 = e.target.checked; if (e.target.checked) next[idx].fp8 = false; setModelPaths(next); }} />
-                        </td>
-                        <td><input className="w-full" value={mp.exclude_modules} disabled={!mp.nf4} onChange={(e) => { const next = [...modelPaths]; next[idx].exclude_modules = e.target.value; setModelPaths(next); }} /></td>
-                        <td>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setModelPaths(modelPaths.filter((_, i) => i !== idx))}
-                          >
-                            ×
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="mt-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setModelPaths([
-                      ...modelPaths,
-                      { model_id: "", file_pattern: "", local_path: "", fp8: false, nf4: false, exclude_modules: "" },
-                    ])
-                  }
-                >
-                  + Add Row
-                </Button>
-              </div>
-            </Field>
+            <ModelPaths modelPaths={modelPaths} setModelPaths={setModelPaths} />
 
             <Field
               label="Extra Model Config"
@@ -720,9 +648,9 @@ export default function NewTaskPage() {
                   onChange={(e) => void selectDataset(e.target.value)}
                 >
                   <option value="">-- Select --</option>
-                  {datasets.map((d) => (
+                  {datasets?.map((d) => (
                     <option key={d.name} value={d.name}>
-                      {DATASET_KIND_LABELS[d.kind] || d.kind} · {d.name} ({d.num_items} items)
+                      {d.name} · {d.kind} · {d.template_title} · {d.num_items} {d.num_items === 1 ? "sample" : "samples"}
                     </option>
                   ))}
                 </select>
@@ -814,58 +742,7 @@ export default function NewTaskPage() {
 
           </Card>
 
-          {stageParameters.some((stage) => Object.keys(stage).length > 0) && (
-            <Card title="Multi-stage Training Parameters">
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                {stageParameters.map((stage, index) => {
-                  if (Object.keys(stage).length === 0) return null;
-                  return (
-                    <div key={index} className="border-l-2 border-slate-700 pl-4">
-                      <div className="mb-3 text-sm font-medium text-slate-200">
-                        Stage {index + 1}
-                      </div>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {stage.min_timestep_boundary !== undefined && (
-                          <Field label="min_timestep_boundary">
-                            <input
-                              type="number"
-                              min={0}
-                              max={1}
-                              step="any"
-                              className="w-full"
-                              value={stage.min_timestep_boundary}
-                              onChange={(event) => {
-                                const next = stageParameters.map((item) => ({ ...item }));
-                                next[index].min_timestep_boundary = Number(event.target.value);
-                                setStageParameters(next);
-                              }}
-                            />
-                          </Field>
-                        )}
-                        {stage.max_timestep_boundary !== undefined && (
-                          <Field label="max_timestep_boundary">
-                            <input
-                              type="number"
-                              min={0}
-                              max={1}
-                              step="any"
-                              className="w-full"
-                              value={stage.max_timestep_boundary}
-                              onChange={(event) => {
-                                const next = stageParameters.map((item) => ({ ...item }));
-                                next[index].max_timestep_boundary = Number(event.target.value);
-                                setStageParameters(next);
-                              }}
-                            />
-                          </Field>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-          )}
+          <TrainingParameters stageParameters={stageParameters} setStageParameters={setStageParameters} />
 
           <Card title="Training">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -918,256 +795,12 @@ export default function NewTaskPage() {
           </Card>
 
           {currentRecipe?.sampling?.pipeline && (
-            <Card
-              title={`Sampling (${samplingRows.length})`}
-              actions={<Button variant="outline" size="sm" onClick={addSamplingRow}>+ Add Sample</Button>}
-            >
-              {samplingRows.length === 0 ? (
-                <div className="py-5 text-center text-sm text-slate-400">
-                  No samples configured. Sampling will be skipped after training.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {samplingRows.map((sample, index) => (
-                    <div key={sample.id} className="border border-slate-800 bg-slate-950/30 p-3">
-                      <div className="mb-3 flex items-center justify-between gap-3">
-                        <div className="text-sm font-medium text-slate-200">Sample {index + 1}</div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setSamplingRows((current) => current.filter((_, rowIndex) => rowIndex !== index))}
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                      <Field label="Prompt" required>
-                        <textarea
-                          className="min-h-16 w-full resize-y"
-                          value={sample.prompt}
-                          onChange={(event) => updateSamplingRow(index, (row) => ({ ...row, prompt: event.target.value }))}
-                        />
-                      </Field>
-                      {(currentRecipe.sampling.input_schema || []).some((field: any) => field.name === "duration") && (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          {(currentRecipe.sampling.input_schema || [])
-                            .filter((field: any) => ["duration", "vocal_language"].includes(field.name))
-                            .map((field: any) => {
-                              const value = sample.inputs[field.name] || { files: [], paths: [], value: field.default };
-                              return (
-                                <Field key={field.name} label={field.label || field.name} required={field.required}>
-                                  <input
-                                    type={field.type === "number" ? "number" : "text"}
-                                    step={field.type === "number" ? "any" : undefined}
-                                    className="w-full"
-                                    value={value.value ?? field.default ?? ""}
-                                    onChange={(event) => updateSamplingRow(index, (row) => ({
-                                      ...row,
-                                      inputs: {
-                                        ...row.inputs,
-                                        [field.name]: {
-                                          ...value,
-                                          value: field.type === "number"
-                                            ? (event.target.value === "" ? "" : Number(event.target.value))
-                                            : event.target.value,
-                                        },
-                                      },
-                                    }))}
-                                  />
-                                </Field>
-                              );
-                            })}
-                        </div>
-                      )}
-                      {(currentRecipe.sampling.input_schema || []).some((field: any) => field.name === "camera_control_direction") && (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          {(currentRecipe.sampling.input_schema || [])
-                            .filter((field: any) => ["camera_control_direction", "camera_control_speed"].includes(field.name))
-                            .map((field: any) => {
-                              const value = sample.inputs[field.name] || { files: [], paths: [], value: field.default };
-                              const fieldValue = value.value ?? field.default ?? "";
-                              const updateValue = (raw: string) => updateSamplingRow(index, (row) => ({
-                                ...row,
-                                inputs: {
-                                  ...row.inputs,
-                                  [field.name]: {
-                                    ...value,
-                                    value: field.type === "number" ? (raw === "" ? "" : Number(raw)) : raw,
-                                  },
-                                },
-                              }));
-                              return (
-                                <Field key={field.name} label={field.label || field.name} required={field.required}>
-                                  {field.type === "string" && Array.isArray(field.options) ? (
-                                    <select
-                                      className="w-full"
-                                      value={fieldValue}
-                                      onChange={(event) => updateValue(event.target.value)}
-                                    >
-                                      {field.options.map((option: string) => (
-                                        <option key={option} value={option}>{option}</option>
-                                      ))}
-                                    </select>
-                                  ) : (
-                                    <input
-                                      type={field.type === "number" ? "number" : "text"}
-                                      step={field.type === "number" ? "any" : undefined}
-                                      className="w-full"
-                                      value={fieldValue}
-                                      onChange={(event) => updateValue(event.target.value)}
-                                    />
-                                  )}
-                                </Field>
-                              );
-                            })}
-                        </div>
-                      )}
-                      {(currentRecipe.sampling.input_schema || []).filter((field: any) => !["height", "width", "num_frames", "num_inference_steps", "cfg_scale", "duration", "vocal_language", "camera_control_direction", "camera_control_speed"].includes(field.name)).map((field: any) => {
-                        const value = sample.inputs[field.name] || { files: [], paths: [] };
-                        const textValue = field.type === "string_list" && Array.isArray(value.value)
-                          ? value.value.join("\n")
-                          : value.value ?? "";
-                        const updateValue = (raw: string) => {
-                          const nextValue = field.type === "number"
-                            ? (raw === "" ? "" : Number(raw))
-                            : field.type === "string_list"
-                              ? raw.split(/\r?\n/).map((item: string) => item.trim()).filter(Boolean)
-                              : raw;
-                          updateSamplingRow(index, (row) => ({
-                            ...row,
-                            inputs: { ...row.inputs, [field.name]: { ...value, value: nextValue } },
-                          }));
-                        };
-                        return (
-                          <Field key={field.name} label={field.label || field.name} required={field.required}>
-                            {field.type === "string" && Array.isArray(field.options) ? (
-                              <select
-                                className="w-full"
-                                value={textValue}
-                                onChange={(event) => updateValue(event.target.value)}
-                              >
-                                {field.options.map((option: string) => (
-                                  <option key={option} value={option}>{option}</option>
-                                ))}
-                              </select>
-                            ) : field.type === "string" || field.type === "string_list" ? (
-                              <textarea
-                                className="min-h-16 w-full resize-y"
-                                value={textValue}
-                                onChange={(event) => updateValue(event.target.value)}
-                              />
-                            ) : field.type === "number" ? (
-                              <input type="number" step="any" className="w-full" value={textValue} onChange={(event) => updateValue(event.target.value)} />
-                            ) : (
-                              <>
-                                <input
-                                  id={`sampling-${sample.id}-${field.name}`}
-                                  type="file"
-                                  className="hidden"
-                                  accept={samplingAccept(field.type)}
-                                  multiple={Boolean(field.multiple)}
-                                  onChange={(event) => {
-                                    const files = Array.from(event.target.files || []);
-                                    updateSamplingRow(index, (row) => ({
-                                      ...row,
-                                      inputs: { ...row.inputs, [field.name]: { files, paths: [] } },
-                                    }));
-                                  }}
-                                />
-                                <div className="flex items-start gap-3">
-                                  <label
-                                    htmlFor={`sampling-${sample.id}-${field.name}`}
-                                    className="inline-flex cursor-pointer items-center rounded border border-slate-700 px-3 py-2 text-xs text-slate-200 hover:border-slate-500"
-                                  >
-                                    Choose File{field.multiple ? "s" : ""}
-                                  </label>
-                                  {(value.files.length > 0 || value.paths.length > 0) && (
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        updateSamplingRow(index, (row) => ({
-                                          ...row,
-                                          inputs: {
-                                            ...row.inputs,
-                                            [field.name]: { files: [], paths: [] },
-                                          },
-                                        }));
-                                        const input = document.getElementById(
-                                          `sampling-${sample.id}-${field.name}`,
-                                        ) as HTMLInputElement | null;
-                                        if (input) input.value = "";
-                                      }}
-                                    >
-                                      Clear
-                                    </Button>
-                                  )}
-                                  {value.files.length > 0 || value.paths.length > 0 ? (
-                                    <ol className="min-w-0 flex-1 space-y-1 text-xs text-slate-400">
-                                      {(value.files.length > 0
-                                        ? value.files.map((file) => file.name)
-                                        : value.paths.map((path) => path.split("/").pop() || path)
-                                      ).map((fileName, fileIndex) => (
-                                        <li key={`${fileIndex}-${fileName}`} className="flex min-w-0 gap-2">
-                                          <span className="shrink-0 text-slate-500">{fileIndex + 1}.</span>
-                                          <span className="min-w-0 break-all text-slate-300">{fileName}</span>
-                                        </li>
-                                      ))}
-                                    </ol>
-                                  ) : (
-                                    <span className="text-xs text-slate-400">No files selected</span>
-                                  )}
-                                </div>
-                              </>
-                            )}
-                            {Number(field.count || 0) > 1 && (
-                              <div className="mt-1 text-xs text-slate-400">
-                                Select exactly {field.count} files in the displayed order.
-                              </div>
-                            )}
-                          </Field>
-                        );
-                      })}
-                      <div
-                        className="grid gap-3"
-                        style={{
-                          gridTemplateColumns: `repeat(${Math.max(
-                            1,
-                            (currentRecipe.sampling.input_schema || []).filter((field: any) =>
-                              ["height", "width", "num_frames", "num_inference_steps", "cfg_scale"].includes(field.name),
-                            ).length,
-                          )}, minmax(0, 1fr))`,
-                        }}
-                      >
-                        {(currentRecipe.sampling.input_schema || [])
-                          .filter((field: any) => ["height", "width", "num_frames", "num_inference_steps", "cfg_scale"].includes(field.name))
-                          .map((field: any) => {
-                            const value = sample.inputs[field.name] || { value: field.default ?? 1024, files: [], paths: [] };
-                            return (
-                              <Field key={field.name} label={field.label || field.name}>
-                                <input
-                                  type="number"
-                                  className="w-full"
-                                  value={value.value ?? field.default ?? 1024}
-                                  onChange={(event) => updateSamplingRow(index, (row) => ({
-                                    ...row,
-                                    inputs: {
-                                      ...row.inputs,
-                                      [field.name]: {
-                                        ...value,
-                                        value: event.target.value === "" ? "" : Number(event.target.value),
-                                      },
-                                    },
-                                  }))}
-                                />
-                              </Field>
-                            );
-                          })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
+            <SamplingSettings
+              currentRecipe={currentRecipe}
+              samplingRows={samplingRows}
+              setSamplingRows={setSamplingRows}
+              addSamplingRow={addSamplingRow}
+            />
           )}
 
         </div>
@@ -1183,7 +816,7 @@ export default function NewTaskPage() {
               Start immediately after creation
             </label>}
             <div className="flex flex-col gap-2">
-              <Button onClick={onSubmit}>{editTaskId ? "Save Changes" : "Create Task"}</Button>
+              <Button disabled={saving || (!!editTaskId && !updatedAt)} onClick={onSubmit}>{editTaskId ? "Save Changes" : "Create Task"}</Button>
               <Button variant="outline" onClick={onPreview}>
                 Preview Launch Command
               </Button>
@@ -1193,6 +826,7 @@ export default function NewTaskPage() {
 
           {previewCmd.length > 0 && (
             <Card title="Launch Command">
+              <p className="mb-2 text-sm text-slate-400">Preview only. WebUI creates the metadata file in the run directory when training starts.</p>
               <pre className="whitespace-pre mono text-[11px] text-slate-300 max-h-80 overflow-auto">
                 {formatShellCommand(previewCmd)}
               </pre>

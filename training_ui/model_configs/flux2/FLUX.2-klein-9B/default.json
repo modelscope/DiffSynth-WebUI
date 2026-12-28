@@ -2,6 +2,30 @@
   "family": "flux2",
   "name": "FLUX.2-klein-9B",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "flux2/FLUX.2-klein-9B/*",
+      "fields": []
+    },
+    {
+      "template": "image_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image-Edit/*",
+      "fields": [
+        {"name": "edit_image", "type": "image", "required": true}
+      ]
+    },
+    {
+      "template": "multi_edit",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image-Edit-2511/*",
+      "fields": [
+        {"name": "edit_image", "type": "image", "required": true, "multiple": true}
+      ]
+    }
+  ],
   "source_script": "examples/flux2/model_training/lora/FLUX.2-klein-9B.sh",
   "train_script": "examples/flux2/model_training/train.py",
   "defaults": {

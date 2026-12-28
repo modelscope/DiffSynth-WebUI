@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, type CaptionModel } from "@/lib/api";
 import { Button, Card, EmptyState, Field, PageHeader } from "@/components/ui";
 
 const GENERAL_ROWS: Array<{ key: string; label: string; hint?: string }> = [
@@ -29,17 +29,6 @@ const GENERAL_ROWS: Array<{ key: string; label: string; hint?: string }> = [
     label: "Attention Implementation",
   },
 ];
-
-type CaptionModel = {
-  id: string;
-  name: string;
-  base_url: string;
-  model_id: string;
-  supports_image: boolean;
-  supports_video: boolean;
-  supports_audio: boolean;
-  api_key_configured: boolean;
-};
 
 type ModelForm = {
   name: string;
