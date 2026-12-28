@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import math
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -47,9 +48,12 @@ def _samples(task, files):
             continue
         kind = file["preview"]
         if kind in {"image", "video", "audio"}:
+            prompt = prompts.get(path.stem)
+            if prompt is None and not re.fullmatch(r"sample_[0-9]+", path.stem):
+                prompt = prompts.get(sample_stem(len(samples) + 1))
             samples.append({
                 "name": file["name"], "rel_path": file["rel_path"], "mtime": file["mtime"],
-                "kind": kind, "prompt": prompts.get(path.stem, prompts.get(sample_stem(len(samples) + 1))),
+                "kind": kind, "prompt": prompt,
             })
     return samples
 
