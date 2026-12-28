@@ -2,6 +2,14 @@
   "family": "boogu_image",
   "name": "Boogu-Image-0.1-Base",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "text_to_image",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "boogu_image/Boogu-Image-0.1-Base/*",
+      "fields": []
+    }
+  ],
   "source_script": "examples/boogu_image/model_training/lora/Boogu-Image-0.1-Base.sh",
   "train_script": "examples/boogu_image/model_training/train.py",
   "defaults": {

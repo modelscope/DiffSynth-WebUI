@@ -2,6 +2,17 @@
   "family": "flux",
   "name": "FLUX.1-dev-Controlnet-Union-alpha",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "image_control",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "flux/FLUX.1-dev-Controlnet-Union-alpha/*",
+      "fields": [
+        {"name": "controlnet_image", "type": "image", "required": true},
+        {"name": "controlnet_processor_id", "type": "text", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/flux/model_training/lora/FLUX.1-dev-Controlnet-Union-alpha.sh",
   "train_script": "examples/flux/model_training/train.py",
   "defaults": {
@@ -66,7 +77,7 @@
     "find_unused_parameters": false,
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
-    "data_file_keys": "image,controlnet_image",
+    "data_file_keys": "image,video,audio,edit_image,controlnet_image",
     "align_to_opensource_format": true,
     "use_gradient_checkpointing": true
   },

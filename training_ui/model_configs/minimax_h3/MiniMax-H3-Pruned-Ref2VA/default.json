@@ -2,6 +2,18 @@
   "family": "minimax_h3",
   "name": "MiniMax-H3-Pruned-Ref2VA",
   "generation_type": "video",
+  "dataset_schemas": [
+    {
+      "template": "audio_video",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "minimax_h3/MiniMax-H3-Pruned-Ref2VA/*",
+      "fields": [
+        {"name": "input_audio", "type": "audio", "required": true},
+        {"name": "references", "type": "media", "required": true, "multiple": true},
+        {"name": "frame_rate", "type": "number"}
+      ]
+    }
+  ],
   "source_script": "examples/minimax_h3/model_training/lora/MiniMax-H3-Pruned-Ref2VA.sh",
   "train_script": "examples/minimax_h3/model_training/train.py",
   "defaults": {

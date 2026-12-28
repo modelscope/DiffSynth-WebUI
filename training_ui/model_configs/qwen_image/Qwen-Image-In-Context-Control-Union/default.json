@@ -2,6 +2,16 @@
   "family": "qwen_image",
   "name": "Qwen-Image-In-Context-Control-Union",
   "generation_type": "image",
+  "dataset_schemas": [
+    {
+      "template": "image_control",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "qwen_image/Qwen-Image-In-Context-Control-Union/*",
+      "fields": [
+        {"name": "context_image", "type": "image", "required": true}
+      ]
+    }
+  ],
   "source_script": "examples/qwen_image/model_training/lora/Qwen-Image-In-Context-Control-Union.sh",
   "train_script": "examples/qwen_image/model_training/train.py",
   "defaults": {
@@ -50,7 +60,7 @@
     "find_unused_parameters": true,
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
-    "data_file_keys": "image,context_image",
+    "data_file_keys": "image,video,audio,edit_image,context_image",
     "lora_checkpoint": "models/DiffSynth-Studio/Qwen-Image-In-Context-Control-Union/model.safetensors",
     "use_gradient_checkpointing": true
   },

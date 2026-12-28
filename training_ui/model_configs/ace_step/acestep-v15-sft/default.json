@@ -2,6 +2,21 @@
   "family": "ace_step",
   "name": "acestep-v15-sft",
   "generation_type": "audio",
+  "dataset_schemas": [
+    {
+      "template": "music",
+      "dataset": "DiffSynth-Studio/diffsynth_example_dataset",
+      "include": "ace_step/acestep-v15-sft/*",
+      "fields": [
+        {"name": "lyrics", "type": "text", "required": false},
+        {"name": "bpm", "type": "number"},
+        {"name": "keyscale", "type": "text"},
+        {"name": "timesignature", "type": "text"},
+        {"name": "vocal_language", "type": "text"},
+        {"name": "duration", "type": "number"}
+      ]
+    }
+  ],
   "source_script": "examples/ace_step/model_training/lora/acestep-v15-sft.sh",
   "train_script": "examples/ace_step/model_training/train.py",
   "defaults": {
@@ -46,7 +61,7 @@
     "find_unused_parameters": true,
     "remove_prefix_in_ckpt": "pipe.dit.",
     "lora_base_model": "dit",
-    "data_file_keys": "audio",
+    "data_file_keys": "image,video,audio,edit_image",
     "silence_latent_path": "ACE-Step/Ace-Step1.5:acestep-v15-turbo/silence_latent.pt",
     "tokenizer_path": "ACE-Step/Ace-Step1.5:Qwen3-Embedding-0.6B/",
     "use_gradient_checkpointing": true
